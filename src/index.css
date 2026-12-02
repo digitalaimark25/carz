@@ -1,0 +1,163 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "Cairo", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --color-carz-bg: #0B0E14;
+  --color-carz-surface: #141923;
+  --color-carz-elevated: #1A2130;
+  --color-carz-border: #263042;
+  --color-carz-red: #DC2626;
+  --color-carz-red-hover: #B91C1C;
+  --color-carz-cyan: #38BDF8;
+  --color-carz-sub: #94A3B8;
+}
+
+:root {
+  --bg-base: #0B0E14;
+  --bg-surface: #141923;
+  --bg-elevated: #1A2130;
+  --border-metallic: #263042;
+  --brand-accent: #DC2626;
+  --brand-accent-hover: #B91C1C;
+  --brand-cyan: #38BDF8;
+  --text-sub: #94A3B8;
+  color-scheme: dark;
+}
+
+@layer base {
+  html,
+  body {
+    font-family: "Cairo", system-ui, -apple-system, sans-serif;
+    background-color: #0B0E14;
+    color: #FFFFFF;
+    margin: 0;
+    padding: 0;
+    min-height: 100dvh;
+    max-width: 100%;
+    overflow-x: clip;
+    -webkit-tap-highlight-color: transparent;
+    overscroll-behavior-y: none;
+  }
+
+  /* Enforce western numerals cleanly across metrics, prices, and ticket IDs */
+  .ltr-num {
+    direction: ltr;
+    unicode-bidi: isolate;
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+/* Metallic automotive surface treatment */
+.carz-card {
+  background: linear-gradient(180deg, #161C28 0%, #141923 100%);
+  border: 1px solid #263042;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.04),
+    0 8px 24px -12px rgba(0, 0, 0, 0.65);
+}
+
+.carz-input {
+  background-color: #0E131C;
+  border: 1px solid #263042;
+  color: #FFFFFF;
+  transition: border-color 160ms ease, box-shadow 160ms ease, background-color 160ms ease;
+}
+
+.carz-input:focus {
+  outline: none;
+  border-color: #38BDF8;
+  background-color: #101621;
+  box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.14);
+}
+
+.carz-input::placeholder {
+  color: rgba(148, 163, 184, 0.45);
+}
+
+/* Primary CTA in brand red */
+.carz-btn-primary {
+  background-color: var(--brand-accent);
+  color: #FFFFFF;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.16),
+    0 10px 24px -8px rgba(220, 38, 38, 0.55);
+  transition: background-color 150ms ease, transform 120ms ease, box-shadow 150ms ease;
+}
+
+.carz-btn-primary:hover:not(:disabled) {
+  background-color: var(--brand-accent-hover);
+}
+
+.carz-btn-primary:active:not(:disabled) {
+  transform: scale(0.985);
+}
+
+.carz-btn-primary:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+/* Electric cyan animated progress shimmer for "Washing Now" state */
+@keyframes cyanWashFlow {
+  0% {
+    background-position: 200% 0;
+  }
+  100% {
+    background-position: -200% 0;
+  }
+}
+
+.wash-progress-bar {
+  background: linear-gradient(
+    90deg,
+    #0284C7 0%,
+    #38BDF8 35%,
+    #7DD3FC 50%,
+    #38BDF8 65%,
+    #0284C7 100%
+  );
+  background-size: 200% 100%;
+  animation: cyanWashFlow 2.2s linear infinite;
+}
+
+/* Safe area bottom padding for iOS/Android PWA standalone mode */
+.pb-safe {
+  padding-bottom: max(0.5rem, env(safe-area-inset-bottom));
+}
+
+/* Hide scrollbars on horizontal slot pickers while keeping touch scroll smooth */
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+/* Subtle metallic sheen for loyalty card */
+.carz-loyalty-card {
+  background:
+    radial-gradient(circle at 12% 0%, rgba(56, 189, 248, 0.14), transparent 52%),
+    radial-gradient(circle at 92% 100%, rgba(220, 38, 38, 0.14), transparent 48%),
+    linear-gradient(145deg, #192232 0%, #111622 52%, #0E131D 100%);
+  border: 1px solid #2D3B52;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.08),
+    0 14px 30px -14px rgba(0, 0, 0, 0.8);
+}
+
+/* Subtle dark scrollbar */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: #0B0E14;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #263042;
+  border-radius: 999px;
+}

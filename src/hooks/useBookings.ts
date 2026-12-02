@@ -1,0 +1,377 @@
+import { useEffect, useMemo, useState } from 'react';
+import {
+  addDoc,
+  collection,
+  doc,
+  limit,
+  onSnapshot,
+  orderBy,
+  query,
+  runTransaction,
+  serverTimestamp,
+  updateDoc,
+  where,
+  type DocumentData,
+} from 'firebase/firestore';
+import { db } from '../lib/firebase';
+import { CARZ_STORE } from '../lib/storeInfo';
+import type { Booking, BookingAddonSnapshot, BookingStatus, WashService } from '../types';
+
+function normalizeAddons(raw: unknown): BookingAddonSnapshot[] {
+  if (!Array.isArray(raw)) return [];
+  return raw.map((item, idx) => {
+    if (typeof item === 'string') {
+      return {
+        id: `addon-${idx}`,
+        name_ar: item,
+        name_en: item,
+        price_egp: 0,
+        duration_mins: 0,
+      };
+    }
+    const obj = item as Record<string, unknown>;
+    return {
+      id: String(obj.id ?? `addon-${idx}`),
+      name_ar: String(obj.name_ar ?? ''),
+      name_en: String(obj.name_en ?? ''),
+      price_egp: Number(obj.price_egp ?? obj.price ?? 0),
+      duration_mins: Number(obj.duration_mins ?? 0),
+    };
+  });
+}
+
+function mapDocToBooking(id: string, data: DocumentData): Booking {
+  return {
+    id,
+    ticket_code: String(data.ticket_code ?? data.ticket_number ?? '#CZ-000'),
+    user_id: data.user_id ? String(data.user_id) : null,
+    customer_name: String(data.customer_name ?? ''),
+    customer_phone: String(data.customer_phone ?? ''),
+    car_info: String(data.car_info ?? ''),
+    service_name_ar: String(data.service_name_ar ?? data.main_service_ar ?? ''),
+    service_name_en: String(data.service_name_en ?? data.main_service_en ?? ''),
+    addons: normalizeAddons(data.addons),
+    total_price: Number(data.total_price ?? 0),
+    slot_time: String(data.slot_time ?? 'Walk-in Now'),
+    used_free_wash: Boolean(data.used_free_wash),
+    status: (data.status as BookingStatus) || 'waiting',
+    created_at: data.created_at ?? null,
+    updated_at: data.updated_at ?? null,
+  };
+}
+
+export function getBookingTimestampMillis(booking: Booking): number {
+  if (booking.created_at && typeof booking.created_at.toMillis === 'function') {
+    return booking.created_at.toMillis();
+  }
+  return Date.now();
+}
+
+export function isBookingCompletedToday(booking: Booking): boolean {
+  if (booking.status !== 'completed') return false;
+  const ts = booking.updated_at ?? booking.created_at;
+  if (!ts || typeof ts.toDate !== 'function') return true;
+  const d = ts.toDate();
+  const now = new Date();
+  return (
+    d.getFullYear() === now.getFullYear() &&
+    d.getMonth() === now.getMonth() &&
+    d.getDate() === now.getDate()
+  );
+}
+
+export function generateTicketCode(): string {
+  const num = 100 + Math.floor(Math.random() * 900);
+  return `#CZ-${num}`;
+}
+
+export interface CreateBookingPayload {
+  userId: string | null;
+  customerName: string;
+  customerPhone: string;
+  carInfo: string;
+  mainService: WashService;
+  addons: WashService[];
+  slotTime: string;
+  useFreeWash?: boolean;
+}
+
+export async function createBooking(payload: CreateBookingPayload): Promise<string> {
+  const addonSnapshots: BookingAddonSnapshot[] = payload.addons.map((a) => ({
+    id: a.id,
+    name_ar: a.name_ar,
+    name_en: a.name_en,
+    price_egp: a.price_egp,
+    duration_mins: a.duration_mins,
+  }));
+
+  const addonsTotal = addonSnapshots.reduce((sum, a) => sum + a.price_egp, 0);
+  const usedFreeWash = Boolean(payload.useFreeWash);
+  const mainPrice = usedFreeWash ? 0 : payload.mainService.price_egp;
+  const totalPrice = mainPrice + addonsTotal;
+
+  const ticketCode = generateTicketCode();
+
+  // Note: free_washes deduction or stamp credit happens atomically in
+  // completeBookingTransaction when staff marks the booking as 'completed'.
+  await addDoc(collection(db, 'bookings'), {
+    ticket_code: ticketCode,
+    user_id: payload.userId,
+    customer_name: payload.customerName,
+    customer_phone: payload.customerPhone,
+    car_info: payload.carInfo,
+    service_name_ar: payload.mainService.name_ar,
+    service_name_en: payload.mainService.name_en,
+    addons: addonSnapshots,
+    total_price: totalPrice,
+    slot_time: payload.slotTime,
+    used_free_wash: usedFreeWash,
+    status: 'waiting',
+    created_at: serverTimestamp(),
+    updated_at: serverTimestamp(),
+  });
+
+  return ticketCode;
+}
+
+/**
+ * Updates a booking status ('washing', 'ready', or 'cancelled').
+ * For 'completed', delegates to `completeBookingTransaction`.
+ */
+export async function updateBookingStatus(
+  booking: Booking,
+  nextStatus: BookingStatus
+): Promise<void> {
+  if (nextStatus === 'completed') {
+    await completeBookingTransaction(booking);
+    return;
+  }
+
+  const bookingRef = doc(db, 'bookings', booking.id);
+  await updateDoc(bookingRef, {
+    status: nextStatus,
+    updated_at: serverTimestamp(),
+  });
+}
+
+/**
+ * Atomically marks a booking as 'completed' AND updates the customer's loyalty doc (`users/{user_id}`):
+ * - If `used_free_wash` is true: decrements `free_washes` by 1 (min 0).
+ * - Otherwise: increments `stamps` by 1 (if `stamps + 1 >= 5`, resets `stamps` to 0 and increments `free_washes` by 1).
+ */
+export async function completeBookingTransaction(booking: Booking): Promise<void> {
+  const bookingRef = doc(db, 'bookings', booking.id);
+
+  await runTransaction(db, async (tx) => {
+    const bookingSnap = await tx.get(bookingRef);
+    if (!bookingSnap.exists()) return;
+
+    const currentData = bookingSnap.data();
+    if (currentData.status === 'completed') {
+      return;
+    }
+
+    const userId = currentData.user_id ? String(currentData.user_id) : null;
+    const usedFreeWash = Boolean(currentData.used_free_wash);
+
+    // Read user doc BEFORE any writes (Firestore transaction requirement)
+    const userRef = userId ? doc(db, 'users', userId) : null;
+    const userSnap = userRef ? await tx.get(userRef) : null;
+
+    // Write 1: mark booking completed
+    tx.update(bookingRef, {
+      status: 'completed',
+      updated_at: serverTimestamp(),
+    });
+
+    // Write 2: update loyalty counters if registered customer doc exists
+    if (userRef && userSnap && userSnap.exists()) {
+      const userData = userSnap.data();
+      const currentStamps = Number(userData.stamps ?? 0);
+      const currentFreeWashes = Number(userData.free_washes ?? 0);
+
+      if (usedFreeWash) {
+        tx.update(userRef, {
+          free_washes: Math.max(0, currentFreeWashes - 1),
+        });
+      } else {
+        const nextStamps = currentStamps + 1;
+        if (nextStamps >= CARZ_STORE.stampsForFreeWash) {
+          tx.update(userRef, {
+            stamps: 0,
+            free_washes: currentFreeWashes + 1,
+          });
+        } else {
+          tx.update(userRef, {
+            stamps: nextStamps,
+          });
+        }
+      }
+    }
+  });
+}
+
+/**
+ * Live Firestore subscription to active queue bookings (`status` in ['waiting', 'washing']).
+ */
+export function useLiveQueue(enabled = true) {
+  const [queueDocs, setQueueDocs] = useState<Booking[]>([]);
+  const [loaded, setLoaded] = useState(false);
+
+  useEffect(() => {
+    if (!enabled) return;
+
+    const q = query(
+      collection(db, 'bookings'),
+      where('status', 'in', ['waiting', 'washing'])
+    );
+
+    const unsubscribe = onSnapshot(
+      q,
+      (snapshot) => {
+        const list = snapshot.docs.map((d) => mapDocToBooking(d.id, d.data()));
+        setQueueDocs(list);
+        setLoaded(true);
+      },
+      (err) => {
+        console.warn('[Carz] Live queue listener error:', err);
+        setLoaded(true);
+      }
+    );
+
+    return () => unsubscribe();
+  }, [enabled]);
+
+  const activeQueue = useMemo(() => (enabled ? queueDocs : []), [enabled, queueDocs]);
+  const waitingCount = useMemo(
+    () => activeQueue.filter((b) => b.status === 'waiting').length,
+    [activeQueue]
+  );
+  const queueCount = activeQueue.length;
+  const estimatedMins = queueCount * 15;
+
+  return {
+    queueCount,
+    waitingCount,
+    estimatedMins,
+    loading: enabled && !loaded,
+  };
+}
+
+/**
+ * Live Firestore subscription to all bookings for the signed-in customer.
+ */
+export function useCustomerBookings(userId: string | undefined) {
+  const [state, setState] = useState<{
+    uid: string | undefined;
+    items: Booking[];
+  }>({ uid: undefined, items: [] });
+
+  useEffect(() => {
+    if (!userId) return;
+
+    const q = query(collection(db, 'bookings'), where('user_id', '==', userId));
+    const unsubscribe = onSnapshot(
+      q,
+      (snapshot) => {
+        const list = snapshot.docs
+          .map((d) => mapDocToBooking(d.id, d.data()))
+          .sort((a, b) => getBookingTimestampMillis(b) - getBookingTimestampMillis(a));
+        setState({ uid: userId, items: list });
+      },
+      (err) => {
+        console.warn('[Carz] Customer bookings listener error:', err);
+        setState({ uid: userId, items: [] });
+      }
+    );
+
+    return () => unsubscribe();
+  }, [userId]);
+
+  const bookings = useMemo(
+    () => (userId && state.uid === userId ? state.items : []),
+    [state.items, state.uid, userId]
+  );
+
+  const loading = Boolean(userId) && state.uid !== userId;
+
+  const activeBooking = useMemo(
+    () =>
+      bookings.find(
+        (b) => b.status === 'waiting' || b.status === 'washing' || b.status === 'ready'
+      ) ?? null,
+    [bookings]
+  );
+
+  const completedBookings = useMemo(
+    () => bookings.filter((b) => b.status === 'completed'),
+    [bookings]
+  );
+
+  return { bookings, activeBooking, completedBookings, loading };
+}
+
+/**
+ * Live Firestore subscription to bookings for the Staff Counter Dashboard.
+ * Exposes `activeQueue` sorted oldest-first (waiting, washing, ready) plus today's counts.
+ */
+export function useAllBookings(enabled = true) {
+  const [bookings, setBookings] = useState<Booking[]>([]);
+  const [loaded, setLoaded] = useState(false);
+
+  useEffect(() => {
+    if (!enabled) return;
+
+    const q = query(collection(db, 'bookings'), orderBy('created_at', 'desc'), limit(120));
+    const unsubscribe = onSnapshot(
+      q,
+      (snapshot) => {
+        const list = snapshot.docs.map((d) => mapDocToBooking(d.id, d.data()));
+        setBookings(list);
+        setLoaded(true);
+      },
+      (err) => {
+        console.warn('[Carz] All bookings listener error:', err);
+        setLoaded(true);
+      }
+    );
+
+    return () => unsubscribe();
+  }, [enabled]);
+
+  const allBookings = useMemo(() => (enabled ? bookings : []), [bookings, enabled]);
+  const loading = enabled && !loaded;
+
+  // Active Queue sorted OLDEST FIRST so earliest arriving cars are served first
+  const activeQueue = useMemo(
+    () =>
+      allBookings
+        .filter((b) => b.status === 'waiting' || b.status === 'washing' || b.status === 'ready')
+        .sort((a, b) => getBookingTimestampMillis(a) - getBookingTimestampMillis(b)),
+    [allBookings]
+  );
+
+  const waitingCount = useMemo(
+    () => activeQueue.filter((b) => b.status === 'waiting').length,
+    [activeQueue]
+  );
+
+  const washingCount = useMemo(
+    () => activeQueue.filter((b) => b.status === 'washing').length,
+    [activeQueue]
+  );
+
+  const completedTodayCount = useMemo(
+    () => allBookings.filter((b) => isBookingCompletedToday(b)).length,
+    [allBookings]
+  );
+
+  return {
+    bookings: allBookings,
+    activeQueue,
+    waitingCount,
+    washingCount,
+    completedTodayCount,
+    loading,
+  };
+}

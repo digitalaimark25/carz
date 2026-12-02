@@ -1,0 +1,378 @@
+import {
+  Check,
+  Clock,
+  Gift,
+  Loader2,
+  Plus,
+  Sparkles,
+  Zap,
+} from 'lucide-react';
+import { BilingualLabel } from '../BilingualLabel';
+import { CARZ_TIME_SLOTS } from '../../lib/storeInfo';
+import type { BilingualMessage, WashService } from '../../types';
+
+interface ReserveTabProps {
+  queueCount: number;
+  estimatedMins: number;
+  mainServices: WashService[];
+  addonServices: WashService[];
+  servicesLoading: boolean;
+  selectedMain: WashService | null;
+  onSelectMain: (id: string) => void;
+  selectedAddonIds: string[];
+  onToggleAddon: (id: string) => void;
+  freeWashes: number;
+  useFreeWash: boolean;
+  onToggleFreeWash: () => void;
+  selectedSlot: string;
+  onSelectSlot: (slot: string) => void;
+  error: BilingualMessage | null;
+}
+
+export function ReserveTab({
+  queueCount,
+  estimatedMins,
+  mainServices,
+  addonServices,
+  servicesLoading,
+  selectedMain,
+  onSelectMain,
+  selectedAddonIds,
+  onToggleAddon,
+  freeWashes,
+  useFreeWash,
+  onToggleFreeWash,
+  selectedSlot,
+  onSelectSlot,
+  error,
+}: ReserveTabProps) {
+  return (
+    <div className="flex flex-col gap-5">
+      {/* Page Title */}
+      <div className="flex items-center justify-between gap-2">
+        <h1 className="sr-only">احجز غسلتك — Book a Wash</h1>
+        <BilingualLabel ar="احجز غسلتك" en="Book a Wash" size="lg" />
+      </div>
+
+      {/* Live Queue Pill (#38BDF8 Cyan Accent) */}
+      <div
+        id="live-queue-pill"
+        className="rounded-2xl bg-[#38BDF8]/10 border border-[#38BDF8]/40 px-4 py-3 flex items-center gap-3 shadow-[0_6px_22px_-12px_rgba(56,189,248,0.45)]"
+      >
+        <div className="w-10 h-10 rounded-xl bg-[#38BDF8]/15 border border-[#38BDF8]/35 flex items-center justify-center shrink-0">
+          <span className="relative flex h-3 w-3">
+            <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-[#38BDF8] opacity-75" />
+            <span className="relative inline-flex rounded-full h-3 w-3 bg-[#38BDF8]" />
+          </span>
+        </div>
+
+        <div className="flex flex-col min-w-0">
+          <span className="text-[15px] font-bold text-white leading-snug">
+            في الدور:{' '}
+            <span className="ltr-num text-[#38BDF8] font-extrabold">{queueCount}</span>{' '}
+            عربيات • حوالي{' '}
+            <span className="ltr-num text-[#38BDF8] font-extrabold">{estimatedMins}</span>{' '}
+            دقيقة
+          </span>
+          <span dir="ltr" className="text-[11px] font-medium text-[#94A3B8]/80 leading-tight">
+            Queue: {queueCount} {queueCount === 1 ? 'car' : 'cars'} • ~{estimatedMins} min
+          </span>
+        </div>
+      </div>
+
+      {/* Free Wash Toggle Banner (shown only when free_washes > 0) */}
+      {freeWashes > 0 && (
+        <button
+          id="toggle-free-wash-btn"
+          type="button"
+          onClick={onToggleFreeWash}
+          aria-pressed={useFreeWash}
+          className={`w-full rounded-2xl p-3.5 border flex items-center justify-between gap-3 transition-all cursor-pointer ${
+            useFreeWash
+              ? 'bg-[#38BDF8]/18 border-[#38BDF8] shadow-[0_0_24px_-10px_rgba(56,189,248,0.6)]'
+              : 'bg-[#141C2A] border-[#38BDF8]/45 hover:border-[#38BDF8]'
+          }`}
+        >
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="w-10 h-10 rounded-xl bg-[#38BDF8]/20 text-[#38BDF8] flex items-center justify-center shrink-0">
+              <Gift className="w-5 h-5" />
+            </div>
+            <div className="flex flex-col items-start min-w-0">
+              <BilingualLabel
+                ar="استخدم غسلتك المجانية!"
+                en={`Use 1 Free Wash (${freeWashes} ready)`}
+                size="sm"
+                arClassName="text-[#38BDF8]"
+              />
+            </div>
+          </div>
+
+          <span
+            className={`w-11 h-6 rounded-full p-0.5 transition-colors flex items-center shrink-0 ${
+              useFreeWash ? 'bg-[#38BDF8] justify-start' : 'bg-[#263042] justify-end'
+            }`}
+          >
+            <span className="w-5 h-5 rounded-full bg-white shadow-sm block" />
+          </span>
+        </button>
+      )}
+
+      {/* Main Services (Single-Select Cards) */}
+      <section className="flex flex-col gap-3">
+        <div className="flex items-center justify-between">
+          <BilingualLabel ar="اختار الغسلة الأساسية" en="Main Services" size="md" />
+          <span dir="ltr" className="text-[11px] font-medium text-[#94A3B8]/70">
+            Select 1
+          </span>
+        </div>
+
+        {servicesLoading ? (
+          <div className="carz-card rounded-2xl p-6 flex items-center justify-center">
+            <Loader2 className="w-5 h-5 animate-spin text-[#38BDF8]" />
+          </div>
+        ) : (
+          <div className="flex flex-col gap-2.5">
+            {mainServices.map((service) => {
+              const isSelected = selectedMain?.id === service.id;
+              const effectivePrice = useFreeWash && isSelected ? 0 : service.price_egp;
+
+              return (
+                <button
+                  key={service.id}
+                  id={`service-main-${service.id}`}
+                  type="button"
+                  onClick={() => onSelectMain(service.id)}
+                  aria-pressed={isSelected}
+                  className={`w-full rounded-2xl p-4 border text-start transition-all flex items-center justify-between gap-3 cursor-pointer ${
+                    isSelected
+                      ? 'bg-[#192130] border-[#DC2626] shadow-[0_0_0_1px_rgba(220,38,38,0.4)]'
+                      : 'carz-card hover:border-[#36455E]'
+                  }`}
+                >
+                  <div className="flex items-center gap-3 min-w-0">
+                    <span
+                      className={`w-5 h-5 rounded-full border-2 flex items-center justify-center shrink-0 transition-colors ${
+                        isSelected ? 'border-[#DC2626]' : 'border-[#3B4A66]'
+                      }`}
+                    >
+                      {isSelected && <span className="w-2.5 h-2.5 rounded-full bg-[#DC2626]" />}
+                    </span>
+
+                    <div className="flex flex-col min-w-0">
+                      <BilingualLabel ar={service.name_ar} en={service.name_en} size="md" />
+                      <span className="ltr-num inline-flex items-center gap-1 text-[11px] text-[#94A3B8]/75 mt-1">
+                        <Clock className="w-3 h-3 text-[#38BDF8]" />
+                        {service.duration_mins} min
+                      </span>
+                    </div>
+                  </div>
+
+                  <div className="flex flex-col items-end shrink-0">
+                    {useFreeWash && isSelected ? (
+                      <>
+                        <span className="ltr-num text-[17px] font-black text-[#38BDF8]">
+                          0 EGP
+                        </span>
+                        <span className="ltr-num text-[11px] line-through text-[#94A3B8]/60">
+                          {service.price_egp} EGP
+                        </span>
+                      </>
+                    ) : (
+                      <span className="ltr-num text-[17px] font-extrabold text-white">
+                        {effectivePrice} EGP
+                      </span>
+                    )}
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+        )}
+      </section>
+
+      {/* Add-ons (Multi-Select Toggle Pills) */}
+      <section className="flex flex-col gap-3">
+        <div className="flex items-center justify-between">
+          <BilingualLabel ar="إضافات اختيارية" en="Add-ons" size="md" />
+          <span dir="ltr" className="ltr-num text-[11px] font-medium text-[#38BDF8]">
+            {selectedAddonIds.length > 0 ? `${selectedAddonIds.length} Selected` : 'Optional'}
+          </span>
+        </div>
+
+        <div className="flex flex-wrap gap-2">
+          {addonServices.map((addon) => {
+            const isSelected = selectedAddonIds.includes(addon.id);
+            return (
+              <button
+                key={addon.id}
+                id={`service-addon-${addon.id}`}
+                type="button"
+                onClick={() => onToggleAddon(addon.id)}
+                aria-pressed={isSelected}
+                className={`rounded-2xl px-3.5 py-2.5 border transition-all flex items-center gap-2.5 cursor-pointer ${
+                  isSelected
+                    ? 'bg-[#38BDF8]/15 border-[#38BDF8] shadow-[0_4px_14px_-6px_rgba(56,189,248,0.5)]'
+                    : 'bg-[#141923] border-[#263042] hover:border-[#36455E]'
+                }`}
+              >
+                <span
+                  className={`w-5 h-5 rounded-full flex items-center justify-center shrink-0 transition-colors ${
+                    isSelected
+                      ? 'bg-[#38BDF8] text-[#0B0E14]'
+                      : 'bg-[#0B0E14] border border-[#263042] text-[#94A3B8]'
+                  }`}
+                >
+                  {isSelected ? (
+                    <Check className="w-3 h-3 stroke-[3]" />
+                  ) : (
+                    <Plus className="w-3 h-3" />
+                  )}
+                </span>
+
+                <BilingualLabel
+                  ar={addon.name_ar}
+                  en={addon.name_en}
+                  size="xs"
+                  arClassName={isSelected ? 'text-white' : 'text-[#E2E8F0]'}
+                />
+
+                <span
+                  className={`ltr-num text-[12px] font-extrabold rounded-lg px-2 py-0.5 ${
+                    isSelected
+                      ? 'bg-[#38BDF8]/20 text-[#38BDF8]'
+                      : 'bg-[#0B0E14] text-[#94A3B8]'
+                  }`}
+                >
+                  +{addon.price_egp} EGP
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      </section>
+
+      {/* Time Slot Picker (Horizontal Scrollable Pills: Walk-in Now + 12:30 PM → 1:00 AM) */}
+      <section className="flex flex-col gap-3">
+        <div className="flex items-center justify-between">
+          <BilingualLabel ar="اختار المعاد" en="Pick a Time" size="md" />
+          <span className="ltr-num text-[11px] font-semibold text-[#38BDF8]">
+            {selectedSlot === 'Walk-in Now' ? 'Now' : selectedSlot}
+          </span>
+        </div>
+
+        <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-1 -mx-4 px-4">
+          {CARZ_TIME_SLOTS.map((slot) => {
+            const isSelected = selectedSlot === slot.value;
+            const isWalkIn = Boolean(slot.isWalkIn);
+
+            return (
+              <button
+                key={slot.value}
+                id={`slot-${slot.value.replace(/\s+/g, '-').toLowerCase()}`}
+                type="button"
+                onClick={() => onSelectSlot(slot.value)}
+                aria-pressed={isSelected}
+                className={`shrink-0 rounded-xl px-3.5 py-2.5 border transition-all flex items-center gap-2 cursor-pointer ${
+                  isSelected
+                    ? isWalkIn
+                      ? 'bg-[#38BDF8] border-[#38BDF8] text-[#0B0E14] shadow-[0_6px_18px_-6px_rgba(56,189,248,0.6)]'
+                      : 'bg-[#DC2626] border-[#DC2626] text-white shadow-[0_6px_18px_-6px_rgba(220,38,38,0.5)]'
+                    : isWalkIn
+                      ? 'bg-[#38BDF8]/12 border-[#38BDF8]/50 text-[#38BDF8] hover:border-[#38BDF8]'
+                      : 'bg-[#141923] border-[#263042] text-white hover:border-[#36455E]'
+                }`}
+              >
+                {isWalkIn && <Zap className="w-4 h-4 shrink-0 fill-current" />}
+                <span className="inline-flex flex-col items-start text-start">
+                  <span
+                    className={`text-[14px] font-extrabold leading-tight ${
+                      !isWalkIn ? 'ltr-num' : ''
+                    } ${
+                      isSelected
+                        ? isWalkIn
+                          ? 'text-[#0B0E14]'
+                          : 'text-white'
+                        : isWalkIn
+                          ? 'text-[#38BDF8]'
+                          : 'text-white'
+                    }`}
+                  >
+                    {slot.ar}
+                  </span>
+                  <span
+                    dir="ltr"
+                    className={`text-[10px] font-semibold leading-tight mt-0.5 ${
+                      isSelected
+                        ? isWalkIn
+                          ? 'text-[#0B0E14]/75'
+                          : 'text-white/80'
+                        : isWalkIn
+                          ? 'text-[#38BDF8]/80'
+                          : 'text-[#94A3B8]/70'
+                    }`}
+                  >
+                    {slot.en}
+                  </span>
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      </section>
+
+      {/* Inline Error Feedback if booking fails */}
+      {error && (
+        <div
+          role="alert"
+          className="rounded-xl bg-[#DC2626]/12 border border-[#DC2626]/40 px-4 py-3"
+        >
+          <BilingualLabel
+            ar={error.ar}
+            en={error.en}
+            size="xs"
+            arClassName="text-red-300"
+            enClassName="text-red-200/75"
+          />
+        </div>
+      )}
+    </div>
+  );
+}
+
+interface ConfirmBookingBarProps {
+  totalPrice: number;
+  disabled: boolean;
+  submitting: boolean;
+  onConfirm: () => void;
+}
+
+export function ConfirmBookingBar({
+  totalPrice,
+  disabled,
+  submitting,
+  onConfirm,
+}: ConfirmBookingBarProps) {
+  return (
+    <button
+      id="confirm-booking-btn"
+      type="button"
+      disabled={disabled || submitting}
+      onClick={onConfirm}
+      className="carz-btn-primary w-full rounded-2xl py-3.5 px-5 flex items-center justify-center gap-2.5 cursor-pointer"
+    >
+      {submitting ? (
+        <Loader2 className="w-5 h-5 animate-spin text-white" />
+      ) : (
+        <Sparkles className="w-5 h-5 text-white shrink-0" />
+      )}
+      <span className="inline-flex flex-col items-center text-center">
+        <span className="text-[16px] font-extrabold text-white leading-snug">
+          أكد الحجز • <span className="ltr-num">{totalPrice} EGP</span>
+        </span>
+        <span dir="ltr" className="text-[11px] font-medium text-white/80 leading-tight">
+          Confirm Booking
+        </span>
+      </span>
+    </button>
+  );
+}

@@ -1,0 +1,58 @@
+import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
+import { Loader2 } from 'lucide-react';
+import { AuthProvider } from './context/AuthContext';
+import { useAuth } from './context/useAuth';
+import { AuthPage } from './pages/AuthPage';
+import { CounterDashboard } from './pages/CounterDashboard';
+import { CustomerApp } from './pages/CustomerApp';
+import { BilingualLabel } from './components/BilingualLabel';
+
+function FullScreenLoader() {
+  return (
+    <div className="min-h-dvh bg-[#0B0E14] text-white flex flex-col items-center justify-center gap-4 px-4">
+      <img
+        src="/logo.png"
+        alt="Carz"
+        className="h-[68px] w-auto object-contain select-none"
+      />
+      <Loader2 className="w-6 h-6 animate-spin text-[#38BDF8]" />
+      <BilingualLabel
+        ar="جاري التحميل..."
+        en="Loading Carz..."
+        size="sm"
+        align="center"
+      />
+    </div>
+  );
+}
+
+function ProtectedCustomerRoute() {
+  const { user, loading } = useAuth();
+  if (loading) return <FullScreenLoader />;
+  if (!user) return <Navigate to="/auth" replace />;
+  return <CustomerApp />;
+}
+
+function PublicAuthRoute() {
+  const { user, loading } = useAuth();
+  if (loading) return <FullScreenLoader />;
+  if (user) return <Navigate to="/" replace />;
+  return <AuthPage />;
+}
+
+export function App() {
+  return (
+    <AuthProvider>
+      <BrowserRouter>
+        <Routes>
+          <Route path="/" element={<ProtectedCustomerRoute />} />
+          <Route path="/auth" element={<PublicAuthRoute />} />
+          <Route path="/counter" element={<CounterDashboard />} />
+          <Route path="*" element={<Navigate to="/" replace />} />
+        </Routes>
+      </BrowserRouter>
+    </AuthProvider>
+  );
+}
+
+export default App;
