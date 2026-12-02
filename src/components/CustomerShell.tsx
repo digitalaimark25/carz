@@ -34,51 +34,59 @@ export function CustomerShell({
   children,
 }: CustomerShellProps) {
   return (
-    <div className="min-h-dvh bg-[#0B0E14] text-white overflow-x-clip">
+    <div className="min-h-dvh w-full bg-[#0B0E14] text-white overflow-x-hidden">
       <div className="max-w-md mx-auto min-h-dvh flex flex-col relative md:border-x md:border-[#263042] bg-[#0B0E14]">
-        {/* Top Header: Balanced dark bar with Dynamic Island safe-area top inset */}
-        <header className="sticky top-0 z-30 bg-[#0B0E14]/95 backdrop-blur-md border-b border-[#263042] px-4 pt-safe-header pb-2.5 flex items-center justify-between gap-3">
-          <div className="flex items-center gap-3 min-w-0">
-            <img
-              src="/logo.png"
-              alt="Carz"
-              className="h-[44px] w-auto object-contain select-none shrink-0"
-            />
-            <div className="h-7 w-px bg-[#263042] shrink-0" />
-            <div className="flex flex-col min-w-0">
-              <span className="inline-flex items-center gap-1 text-[13px] font-bold text-white leading-tight truncate">
-                <MapPin className="w-3.5 h-3.5 text-[#DC2626] shrink-0" />
-                <span className="truncate">{CARZ_STORE.locationShortAr}</span>
-              </span>
-              <span
-                dir="ltr"
-                className="text-[10px] font-medium text-[#94A3B8]/70 leading-tight truncate mt-0.5"
-              >
-                {CARZ_STORE.locationShortEn}
-              </span>
+        {/* Top Header: Solid #0B0E14 with iOS status-bar/notch safe-area inset */}
+        <header className="sticky top-0 z-30 bg-[#0B0E14] border-b border-[#263042] pt-[env(safe-area-inset-top)]">
+          <div className="px-4 py-3 flex items-center justify-between gap-3">
+            <div className="flex items-center gap-3 min-w-0">
+              <img
+                src="/logo.png"
+                alt="Carz"
+                className="h-[44px] w-auto object-contain select-none shrink-0"
+              />
+              <div className="h-7 w-px bg-[#263042] shrink-0" />
+              <div className="flex flex-col min-w-0">
+                <span className="inline-flex items-center gap-1 text-[13px] font-bold text-white leading-tight truncate">
+                  <MapPin className="w-3.5 h-3.5 text-[#DC2626] shrink-0" />
+                  <span className="truncate">{CARZ_STORE.locationShortAr}</span>
+                </span>
+                <span
+                  dir="ltr"
+                  className="text-[10px] font-medium text-[#94A3B8]/70 leading-tight truncate mt-0.5"
+                >
+                  {CARZ_STORE.locationShortEn}
+                </span>
+              </div>
             </div>
-          </div>
 
-          <button
-            id="header-logout-btn"
-            type="button"
-            onClick={onSignOut}
-            aria-label="تسجيل الخروج / Sign Out"
-            title="تسجيل الخروج / Sign Out"
-            className="w-9 h-9 rounded-xl bg-[#141923] border border-[#263042] hover:border-[#DC2626]/60 text-[#94A3B8] hover:text-red-400 flex items-center justify-center transition-colors shrink-0 cursor-pointer"
-          >
-            <LogOut className="w-4 h-4" />
-          </button>
+            <button
+              id="header-logout-btn"
+              type="button"
+              onClick={onSignOut}
+              aria-label="تسجيل الخروج / Sign Out"
+              title="تسجيل الخروج / Sign Out"
+              className="w-9 h-9 rounded-xl bg-[#141923] border border-[#263042] hover:border-[#DC2626]/60 text-[#94A3B8] hover:text-red-400 flex items-center justify-center transition-colors shrink-0 cursor-pointer"
+            >
+              <LogOut className="w-4 h-4" />
+            </button>
+          </div>
         </header>
 
         {/* Main Scrollable Content */}
-        <main className={`flex-1 px-4 pt-4 ${bottomSlot ? 'pb-main-nav-cta' : 'pb-main-nav'}`}>
+        <main
+          className={`flex-1 px-4 pt-4 ${
+            bottomSlot
+              ? 'pb-40'
+              : 'pb-[calc(5.5rem+env(safe-area-inset-bottom))]'
+          }`}
+        >
           {children}
         </main>
 
         {/* Optional Sticky Action Slot above Bottom Nav (e.g. Confirm Booking CTA on Tab 1) */}
         {bottomSlot && (
-          <div className="fixed bottom-above-nav inset-x-0 z-30 pointer-events-none">
+          <div className="fixed bottom-[calc(68px+env(safe-area-inset-bottom))] inset-x-0 z-30 pointer-events-none">
             <div className="max-w-md mx-auto pointer-events-auto px-4 pb-2.5 pt-3 bg-gradient-to-t from-[#0B0E14] via-[#0B0E14]/95 to-transparent">
               {bottomSlot}
             </div>
@@ -90,8 +98,8 @@ export function CustomerShell({
           aria-label="Primary Navigation"
           className="fixed bottom-0 inset-x-0 z-40 pointer-events-none"
         >
-          <div className="max-w-md mx-auto pointer-events-auto bg-[#141923]/95 backdrop-blur-md border-t border-[#263042] md:border-x pb-safe">
-            <div className="grid grid-cols-3">
+          <div className="max-w-md mx-auto pointer-events-auto bg-[#141923]/95 backdrop-blur-md border-t border-[#263042] md:border-x pb-[env(safe-area-inset-bottom)]">
+            <div className="grid grid-cols-3 h-[68px]">
               {NAV_TABS.map((tab) => {
                 const Icon = tab.icon;
                 const isActive = activeTab === tab.id;
@@ -104,7 +112,7 @@ export function CustomerShell({
                     type="button"
                     onClick={() => onTabChange(tab.id)}
                     aria-current={isActive ? 'page' : undefined}
-                    className="relative h-16 flex flex-col items-center justify-center px-2 transition-colors cursor-pointer"
+                    className="relative h-full flex flex-col items-center justify-center px-2 transition-colors cursor-pointer"
                   >
                     {/* Active top bar in Primary Brand Red (#DC2626) */}
                     <span

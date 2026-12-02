@@ -33,10 +33,10 @@
     margin: 0;
     padding: 0;
     min-height: 100dvh;
-    max-width: 100%;
-    overflow-x: clip;
-    -webkit-tap-highlight-color: transparent;
+    width: 100%;
+    overflow-x: hidden;
     overscroll-behavior-y: none;
+    -webkit-tap-highlight-color: transparent;
   }
 
   /* Enforce western numerals cleanly across metrics, prices, and ticket IDs */
@@ -122,7 +122,7 @@
 
 /* iOS Dynamic Island, Notch & Home Indicator safe-area helpers */
 .pt-safe-header {
-  padding-top: calc(0.625rem + env(safe-area-inset-top, 0px));
+  padding-top: max(12px, env(safe-area-inset-top, 0px));
 }
 
 .pt-safe-page {
@@ -134,24 +134,14 @@
 }
 
 .pb-safe {
-  padding-bottom: max(0.5rem, env(safe-area-inset-bottom, 0px));
+  padding-bottom: env(safe-area-inset-bottom, 0px);
 }
 
-.bottom-above-nav {
-  bottom: calc(65px + max(0.5rem, env(safe-area-inset-bottom, 0px)));
-}
-
-.pb-main-nav {
-  padding-bottom: calc(6.5rem + env(safe-area-inset-bottom, 0px));
-}
-
-.pb-main-nav-cta {
-  padding-bottom: calc(11.5rem + env(safe-area-inset-bottom, 0px));
-}
-
-.px-safe {
-  padding-left: max(1rem, env(safe-area-inset-left, 0px));
-  padding-right: max(1rem, env(safe-area-inset-right, 0px));
+/* Horizontal swipe containment for time slot picker (prevents sideways page drag on iOS) */
+.slot-scroll-strip {
+  overscroll-behavior-x: contain;
+  touch-action: pan-x;
+  -webkit-overflow-scrolling: touch;
 }
 
 /* Hide scrollbars on horizontal slot pickers while keeping touch scroll smooth */

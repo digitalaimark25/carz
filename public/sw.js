@@ -1,4 +1,4 @@
-const CACHE_NAME = 'carz-pwa-v3';
+const CACHE_NAME = 'carz-pwa-v4';
 const STATIC_ASSETS = ['/', '/logo.png', '/icon-192.png', '/icon-512.png', '/manifest.json'];
 
 self.addEventListener('install', (event) => {

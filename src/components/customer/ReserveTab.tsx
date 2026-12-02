@@ -260,7 +260,7 @@ export function ReserveTab({
           </span>
         </div>
 
-        <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-1 -mx-4 px-4">
+        <div className="flex items-center gap-2 overflow-x-auto no-scrollbar slot-scroll-strip pb-1 -mx-4 px-4">
           {CARZ_TIME_SLOTS.map((slot) => {
             const isSelected = selectedSlot === slot.value;
             const isWalkIn = Boolean(slot.isWalkIn);

@@ -309,13 +309,13 @@ export function CounterDashboard() {
   };
 
   return (
-    <div className="min-h-dvh bg-[#0B0E14] text-white flex flex-col overflow-x-clip">
+    <div className="min-h-dvh w-full bg-[#0B0E14] text-white flex flex-col overflow-x-hidden">
       {/* 4-Digit PIN Modal */}
       {!unlocked && <CounterPinModal onUnlock={() => setUnlocked(true)} />}
 
-      {/* Counter Header: ~40px logo + "إدارة المغسلة • Counter" with Dynamic Island clearance */}
-      <header className="sticky top-0 z-30 bg-[#0B0E14]/95 backdrop-blur-md border-b border-[#263042]">
-        <div className="max-w-5xl mx-auto px-3.5 sm:px-4 pt-safe-header pb-2.5 flex items-center justify-between gap-2.5">
+      {/* Counter Header: Solid #0B0E14 with iOS status-bar/notch safe-area inset */}
+      <header className="sticky top-0 z-30 bg-[#0B0E14] border-b border-[#263042] pt-[env(safe-area-inset-top)]">
+        <div className="max-w-5xl mx-auto px-3.5 sm:px-4 py-3 flex items-center justify-between gap-2.5">
           <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
             <img
               src="/logo.png"
@@ -410,7 +410,7 @@ export function CounterDashboard() {
           </button>
 
           {/* Compact Floor Filter Pills */}
-          <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
+          <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar slot-scroll-strip pb-0.5">
             {(
               [
                 { id: 'all', ar: 'الكل', en: 'All', count: activeQueue.length },
