@@ -74,32 +74,6 @@ export function ReserveTab({
         <BilingualLabel ar="احجز غسلتك" en="Book a Wash" size="lg" />
       </div>
 
-      {/* Live Queue Pill (#38BDF8 Cyan Accent) */}
-      <div
-        id="live-queue-pill"
-        className="rounded-2xl bg-[#38BDF8]/10 border border-[#38BDF8]/40 px-4 py-3 flex items-center gap-3 shadow-[0_6px_22px_-12px_rgba(56,189,248,0.45)]"
-      >
-        <div className="w-10 h-10 rounded-xl bg-[#38BDF8]/15 border border-[#38BDF8]/35 flex items-center justify-center shrink-0">
-          <span className="relative flex h-3 w-3">
-            <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-[#38BDF8] opacity-75" />
-            <span className="relative inline-flex rounded-full h-3 w-3 bg-[#38BDF8]" />
-          </span>
-        </div>
-
-        <div className="flex flex-col min-w-0">
-          <span className="text-[15px] font-bold text-white leading-snug">
-            في الدور:{' '}
-            <span className="ltr-num text-[#38BDF8] font-extrabold">{queueCount}</span>{' '}
-            عربيات • حوالي{' '}
-            <span className="ltr-num text-[#38BDF8] font-extrabold">{estimatedMins}</span>{' '}
-            دقيقة
-          </span>
-          <span dir="ltr" className="text-[11px] font-medium text-[#94A3B8]/80 leading-tight">
-            Queue: {queueCount} {queueCount === 1 ? 'car' : 'cars'} • ~{estimatedMins} min
-          </span>
-        </div>
-      </div>
-
       {/* Free Wash Toggle Banner (shown only when free_washes > 0) */}
       {freeWashes > 0 && (
         <button
@@ -405,6 +379,56 @@ export function ReserveTab({
             );
           })}
         </div>
+
+        {/* Live In-Progress Queue Pill — ONLY shown when guest selects Walk-in Now */}
+        {selectedSlot === WALK_IN_SLOT.value && (
+          <div
+            id="live-queue-pill"
+            className="rounded-2xl bg-[#38BDF8]/10 border border-[#38BDF8]/40 px-4 py-3 flex items-center gap-3 shadow-[0_6px_22px_-12px_rgba(56,189,248,0.45)]"
+          >
+            <div className="w-9 h-9 rounded-xl bg-[#38BDF8]/15 border border-[#38BDF8]/35 flex items-center justify-center shrink-0">
+              <span className="relative flex h-2.5 w-2.5">
+                <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-[#38BDF8] opacity-75" />
+                <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-[#38BDF8]" />
+              </span>
+            </div>
+
+            <div className="flex flex-col min-w-0">
+              {queueCount > 0 ? (
+                <>
+                  <span className="text-[14px] font-bold text-white leading-snug">
+                    شغالين دلوقتي على{' '}
+                    <span className="ltr-num text-[#38BDF8] font-extrabold">{queueCount}</span>{' '}
+                    {queueCount === 1 ? 'عربية' : 'عربيات'} • حوالي{' '}
+                    <span className="ltr-num text-[#38BDF8] font-extrabold">
+                      {estimatedMins}
+                    </span>{' '}
+                    دقيقة
+                  </span>
+                  <span
+                    dir="ltr"
+                    className="text-[11px] font-medium text-[#94A3B8]/80 leading-tight"
+                  >
+                    In Progress Now: {queueCount} {queueCount === 1 ? 'car' : 'cars'} • ~
+                    {estimatedMins} min
+                  </span>
+                </>
+              ) : (
+                <>
+                  <span className="text-[14px] font-bold text-white leading-snug">
+                    مفيش عربيات بتتغسل دلوقتي • تقدر تدخل فوراً
+                  </span>
+                  <span
+                    dir="ltr"
+                    className="text-[11px] font-medium text-[#38BDF8]/85 leading-tight"
+                  >
+                    In Progress Now: 0 cars • Enter immediately
+                  </span>
+                </>
+              )}
+            </div>
+          </div>
+        )}
       </section>
 
       {/* Inline Error Feedback if booking fails */}

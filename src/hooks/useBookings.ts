@@ -237,25 +237,33 @@ export async function completeBookingTransaction(booking: Booking): Promise<void
 }
 
 /**
- * Live Firestore subscription to active queue bookings (`status` in ['waiting', 'washing']).
+ * Cancels a booking by setting its status to 'cancelled', freeing its slot immediately.
+ */
+export async function cancelBooking(bookingId: string): Promise<void> {
+  const bookingRef = doc(db, 'bookings', bookingId);
+  await updateDoc(bookingRef, {
+    status: 'cancelled',
+    updated_at: serverTimestamp(),
+  });
+}
+
+/**
+ * Live Firestore subscription to cars currently in progress right now (`status == 'washing'`).
  */
 export function useLiveQueue(enabled = true) {
-  const [queueDocs, setQueueDocs] = useState<Booking[]>([]);
+  const [inProgressDocs, setInProgressDocs] = useState<Booking[]>([]);
   const [loaded, setLoaded] = useState(false);
 
   useEffect(() => {
     if (!enabled) return;
 
-    const q = query(
-      collection(db, 'bookings'),
-      where('status', 'in', ['waiting', 'washing'])
-    );
+    const q = query(collection(db, 'bookings'), where('status', '==', 'washing'));
 
     const unsubscribe = onSnapshot(
       q,
       (snapshot) => {
         const list = snapshot.docs.map((d) => mapDocToBooking(d.id, d.data()));
-        setQueueDocs(list);
+        setInProgressDocs(list);
         setLoaded(true);
       },
       (err) => {
@@ -267,17 +275,12 @@ export function useLiveQueue(enabled = true) {
     return () => unsubscribe();
   }, [enabled]);
 
-  const activeQueue = useMemo(() => (enabled ? queueDocs : []), [enabled, queueDocs]);
-  const waitingCount = useMemo(
-    () => activeQueue.filter((b) => b.status === 'waiting').length,
-    [activeQueue]
-  );
-  const queueCount = activeQueue.length;
+  const activeCars = useMemo(() => (enabled ? inProgressDocs : []), [enabled, inProgressDocs]);
+  const queueCount = activeCars.length;
   const estimatedMins = queueCount * 15;
 
   return {
     queueCount,
-    waitingCount,
     estimatedMins,
     loading: enabled && !loaded,
   };

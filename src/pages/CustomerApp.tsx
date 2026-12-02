@@ -5,6 +5,7 @@ import { ConfirmBookingBar, ReserveTab } from '../components/customer/ReserveTab
 import { StatusTab } from '../components/customer/StatusTab';
 import { useAuth } from '../context/useAuth';
 import {
+  cancelBooking,
   createBooking,
   makeSlotKey,
   useCustomerBookings,
@@ -23,7 +24,6 @@ import type { BilingualMessage } from '../types';
 export function CustomerApp() {
   const { user, profile, signOut } = useAuth();
   const { mainServices, addonServices, loading: servicesLoading } = useServices();
-  const { queueCount, estimatedMins } = useLiveQueue(Boolean(user));
   const {
     activeBooking,
     completedBookings,
@@ -41,7 +41,13 @@ export function CustomerApp() {
   const [selectedSlot, setSelectedSlot] = useState<string>(WALK_IN_SLOT.value);
   const [useFreeWash, setUseFreeWash] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const [cancelling, setCancelling] = useState(false);
   const [bookingError, setBookingError] = useState<BilingualMessage | null>(null);
+
+  // Only watch live in-progress cars when guest selects "Walk-in Now"
+  const { queueCount, estimatedMins } = useLiveQueue(
+    Boolean(user) && selectedSlot === WALK_IN_SLOT.value
+  );
 
   const freeWashes = profile?.free_washes ?? 0;
   const effectiveUseFreeWash = useFreeWash && freeWashes > 0;
@@ -137,6 +143,17 @@ export function CustomerApp() {
     setActiveTab('book');
   };
 
+  const handleCancelBooking = async (bookingId: string) => {
+    setCancelling(true);
+    try {
+      await cancelBooking(bookingId);
+    } catch (err) {
+      console.error('[Carz] Failed cancelling booking:', err);
+    } finally {
+      setCancelling(false);
+    }
+  };
+
   return (
     <CustomerShell
       activeTab={activeTab}
@@ -188,7 +205,9 @@ export function CustomerApp() {
         <StatusTab
           activeBooking={activeBooking}
           loading={bookingsLoading}
+          cancelling={cancelling}
           onGoToReserve={() => setActiveTab('book')}
+          onCancelBooking={handleCancelBooking}
         />
       )}
 

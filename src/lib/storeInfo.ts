@@ -145,3 +145,63 @@ export function buildHourlyTimeSlots(): TimeSlotOption[] {
 }
 
 export const CARZ_HOURLY_SLOTS: TimeSlotOption[] = buildHourlyTimeSlots();
+
+export const CANCEL_WINDOW_MS = 2 * 60 * 60 * 1000; // 2 hours
+
+/**
+ * Parses a booking's (slot_date "YYYY-MM-DD", slot_time "H:MM AM/PM") into a local Date.
+ * Late-night AM slots (e.g. 12:30 AM) belong to the end of that operating day (+1 calendar day).
+ */
+export function parseBookingSlotStart(
+  slotDate?: string,
+  slotTime?: string
+): Date | null {
+  if (!slotDate || !slotTime || slotTime === 'Walk-in Now') return null;
+
+  const dateMatch = /^(\d{4})-(\d{2})-(\d{2})$/.exec(slotDate.trim());
+  const timeMatch = /^(\d{1,2}):(\d{2})\s*(AM|PM)$/i.exec(slotTime.trim());
+  if (!dateMatch || !timeMatch) return null;
+
+  const year = Number(dateMatch[1]);
+  const month = Number(dateMatch[2]) - 1;
+  const day = Number(dateMatch[3]);
+
+  let hour = Number(timeMatch[1]);
+  const minute = Number(timeMatch[2]);
+  const period = timeMatch[3].toUpperCase();
+
+  if (period === 'PM' && hour !== 12) hour += 12;
+  if (period === 'AM' && hour === 12) hour = 0;
+
+  // Operating day runs 12:30 PM -> 1:30 AM; early-morning AM slots occur after midnight
+  const dayOffset = period === 'AM' && hour < 6 ? 1 : 0;
+
+  return new Date(year, month, day + dayOffset, hour, minute, 0, 0);
+}
+
+/**
+ * Guests may cancel a booking only while it is still 'waiting' AND at least
+ * 2 hours before the scheduled slot time.
+ */
+export function getGuestCancellationState(
+  status: string,
+  slotDate?: string,
+  slotTime?: string,
+  nowMs = Date.now()
+): { canCancel: boolean; reason: 'ok' | 'in_progress' | 'too_late' } {
+  if (status !== 'waiting') {
+    return { canCancel: false, reason: 'in_progress' };
+  }
+
+  const slotStart = parseBookingSlotStart(slotDate, slotTime);
+  if (!slotStart) {
+    return { canCancel: false, reason: 'too_late' };
+  }
+
+  if (slotStart.getTime() - nowMs >= CANCEL_WINDOW_MS) {
+    return { canCancel: true, reason: 'ok' };
+  }
+
+  return { canCancel: false, reason: 'too_late' };
+}
+

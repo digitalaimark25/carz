@@ -1,23 +1,32 @@
+import { useState } from 'react';
 import {
   CalendarPlus,
   Car,
   CheckCircle2,
   Clock,
   Droplets,
+  Info,
   Loader2,
   MessageCircle,
   Phone,
   Sparkles,
   Ticket,
+  XCircle,
 } from 'lucide-react';
 import { BilingualLabel } from '../BilingualLabel';
-import { CARZ_STORE, formatSlotDateBadge } from '../../lib/storeInfo';
+import {
+  CARZ_STORE,
+  formatSlotDateBadge,
+  getGuestCancellationState,
+} from '../../lib/storeInfo';
 import type { Booking } from '../../types';
 
 interface StatusTabProps {
   activeBooking: Booking | null;
   loading: boolean;
+  cancelling: boolean;
   onGoToReserve: () => void;
+  onCancelBooking: (bookingId: string) => Promise<void>;
 }
 
 const PROGRESS_STEPS = [
@@ -56,8 +65,22 @@ function getStepIndex(status: Booking['status']): number {
   return 1;
 }
 
-export function StatusTab({ activeBooking, loading, onGoToReserve }: StatusTabProps) {
+export function StatusTab({
+  activeBooking,
+  loading,
+  cancelling,
+  onGoToReserve,
+  onCancelBooking,
+}: StatusTabProps) {
+  const [confirmCancel, setConfirmCancel] = useState(false);
   const currentStep = activeBooking ? getStepIndex(activeBooking.status) : 0;
+  const cancelState = activeBooking
+    ? getGuestCancellationState(
+        activeBooking.status,
+        activeBooking.slot_date,
+        activeBooking.slot_time
+      )
+    : null;
 
   return (
     <div className="flex flex-col gap-5">
@@ -313,6 +336,85 @@ export function StatusTab({ activeBooking, loading, onGoToReserve }: StatusTabPr
               })}
             </ol>
           </section>
+
+          {/* Guest Booking Cancellation (Allowed only >= 2 hours before scheduled slot) */}
+          {cancelState && activeBooking.status === 'waiting' && (
+            <section className="carz-card rounded-2xl p-4 flex flex-col gap-3">
+              {cancelState.canCancel ? (
+                confirmCancel ? (
+                  <div className="flex flex-col gap-3">
+                    <BilingualLabel
+                      ar="متأكد إنك عايز تلغي الحجز ده؟"
+                      en="Are you sure you want to cancel this booking?"
+                      size="sm"
+                      arClassName="text-red-300"
+                    />
+                    <div className="grid grid-cols-2 gap-2.5">
+                      <button
+                        id="confirm-cancel-booking-btn"
+                        type="button"
+                        disabled={cancelling}
+                        onClick={async () => {
+                          await onCancelBooking(activeBooking.id);
+                          setConfirmCancel(false);
+                        }}
+                        className="carz-btn-primary rounded-xl py-2.5 px-3 flex items-center justify-center gap-2 cursor-pointer"
+                      >
+                        {cancelling ? (
+                          <Loader2 className="w-4 h-4 animate-spin text-white" />
+                        ) : (
+                          <XCircle className="w-4 h-4 text-white" />
+                        )}
+                        <BilingualLabel
+                          ar="أيوه، إلغاء"
+                          en="Yes, Cancel"
+                          size="xs"
+                          align="center"
+                          enClassName="text-white/80"
+                        />
+                      </button>
+
+                      <button
+                        type="button"
+                        disabled={cancelling}
+                        onClick={() => setConfirmCancel(false)}
+                        className="rounded-xl bg-[#0B0E14] border border-[#263042] hover:border-[#94A3B8]/50 py-2.5 px-3 flex items-center justify-center cursor-pointer"
+                      >
+                        <BilingualLabel ar="تراجع" en="Keep Booking" size="xs" align="center" />
+                      </button>
+                    </div>
+                  </div>
+                ) : (
+                  <button
+                    id="guest-cancel-booking-btn"
+                    type="button"
+                    onClick={() => setConfirmCancel(true)}
+                    className="w-full rounded-xl bg-[#DC2626]/10 border border-[#DC2626]/40 hover:bg-[#DC2626]/20 py-3 px-4 flex items-center justify-center gap-2.5 transition-colors cursor-pointer"
+                  >
+                    <XCircle className="w-4 h-4 text-[#DC2626] shrink-0" />
+                    <BilingualLabel
+                      ar="إلغاء الحجز"
+                      en="Cancel Booking (Free up to 2h before)"
+                      size="sm"
+                      align="center"
+                      arClassName="text-red-400"
+                      enClassName="text-red-300/75"
+                    />
+                  </button>
+                )
+              ) : (
+                <div className="flex items-start gap-2.5 text-[#94A3B8]">
+                  <Info className="w-4 h-4 text-amber-400 shrink-0 mt-1" />
+                  <BilingualLabel
+                    ar="الإلغاء متاح قبل المعاد بساعتين على الأقل"
+                    en="Cancellation is only available at least 2 hours before your slot"
+                    size="xs"
+                    arClassName="text-[#CBD5E1]"
+                  />
+                </div>
+              )}
+            </section>
+          )}
         </div>
       )}
 
