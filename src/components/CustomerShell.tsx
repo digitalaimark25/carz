@@ -36,8 +36,8 @@ export function CustomerShell({
   return (
     <div className="min-h-dvh bg-[#0B0E14] text-white overflow-x-clip">
       <div className="max-w-md mx-auto min-h-dvh flex flex-col relative md:border-x md:border-[#263042] bg-[#0B0E14]">
-        {/* Top Header: Balanced dark bar with 44px logo, location subtitle, and logout icon button */}
-        <header className="sticky top-0 z-30 bg-[#0B0E14]/95 backdrop-blur-md border-b border-[#263042] px-4 py-2.5 flex items-center justify-between gap-3">
+        {/* Top Header: Balanced dark bar with Dynamic Island safe-area top inset */}
+        <header className="sticky top-0 z-30 bg-[#0B0E14]/95 backdrop-blur-md border-b border-[#263042] px-4 pt-safe-header pb-2.5 flex items-center justify-between gap-3">
           <div className="flex items-center gap-3 min-w-0">
             <img
               src="/logo.png"
@@ -72,13 +72,13 @@ export function CustomerShell({
         </header>
 
         {/* Main Scrollable Content */}
-        <main className={`flex-1 px-4 pt-4 ${bottomSlot ? 'pb-44' : 'pb-28'}`}>
+        <main className={`flex-1 px-4 pt-4 ${bottomSlot ? 'pb-main-nav-cta' : 'pb-main-nav'}`}>
           {children}
         </main>
 
         {/* Optional Sticky Action Slot above Bottom Nav (e.g. Confirm Booking CTA on Tab 1) */}
         {bottomSlot && (
-          <div className="fixed bottom-[calc(73px+env(safe-area-inset-bottom))] inset-x-0 z-30 pointer-events-none">
+          <div className="fixed bottom-above-nav inset-x-0 z-30 pointer-events-none">
             <div className="max-w-md mx-auto pointer-events-auto px-4 pb-2.5 pt-3 bg-gradient-to-t from-[#0B0E14] via-[#0B0E14]/95 to-transparent">
               {bottomSlot}
             </div>
@@ -104,7 +104,7 @@ export function CustomerShell({
                     type="button"
                     onClick={() => onTabChange(tab.id)}
                     aria-current={isActive ? 'page' : undefined}
-                    className="relative flex flex-col items-center justify-center pt-2.5 pb-2 px-2 transition-colors cursor-pointer"
+                    className="relative h-16 flex flex-col items-center justify-center px-2 transition-colors cursor-pointer"
                   >
                     {/* Active top bar in Primary Brand Red (#DC2626) */}
                     <span

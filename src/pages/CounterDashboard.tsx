@@ -103,7 +103,7 @@ function CounterPinModal({ onUnlock }: { onUnlock: () => void }) {
       role="dialog"
       aria-modal="true"
       aria-label="Counter PIN Gate"
-      className="fixed inset-0 z-50 bg-[#0B0E14]/95 backdrop-blur-md flex items-center justify-center p-4"
+      className="fixed inset-0 z-50 bg-[#0B0E14]/95 backdrop-blur-md flex items-center justify-center px-4 pt-safe-page pb-safe-page overflow-y-auto"
     >
       <div className="carz-card rounded-2xl w-full max-w-xs p-6 flex flex-col items-center gap-5">
         <img
@@ -313,9 +313,9 @@ export function CounterDashboard() {
       {/* 4-Digit PIN Modal */}
       {!unlocked && <CounterPinModal onUnlock={() => setUnlocked(true)} />}
 
-      {/* Counter Header: ~40px logo + "إدارة المغسلة • Counter" */}
+      {/* Counter Header: ~40px logo + "إدارة المغسلة • Counter" with Dynamic Island clearance */}
       <header className="sticky top-0 z-30 bg-[#0B0E14]/95 backdrop-blur-md border-b border-[#263042]">
-        <div className="max-w-5xl mx-auto px-3.5 sm:px-4 py-2.5 flex items-center justify-between gap-2.5">
+        <div className="max-w-5xl mx-auto px-3.5 sm:px-4 pt-safe-header pb-2.5 flex items-center justify-between gap-2.5">
           <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
             <img
               src="/logo.png"
@@ -358,7 +358,7 @@ export function CounterDashboard() {
       </header>
 
       {/* Main Content */}
-      <main className="max-w-5xl w-full mx-auto px-3.5 sm:px-4 py-4 sm:py-6 flex flex-col gap-5 flex-1">
+      <main className="max-w-5xl w-full mx-auto px-3.5 sm:px-4 pt-4 sm:pt-6 pb-safe-page flex flex-col gap-5 flex-1">
         {/* Top Summary Strip (Waiting / Washing Now / Completed Today) */}
         <section
           aria-label="Live Queue Summary"
@@ -705,9 +705,9 @@ export function CounterDashboard() {
           role="dialog"
           aria-modal="true"
           aria-label="Quick Walk-In Form"
-          className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4"
+          className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-end sm:items-center justify-center pt-safe-page sm:p-4"
         >
-          <div className="carz-card rounded-t-3xl sm:rounded-2xl w-full max-w-md p-5 flex flex-col gap-4 max-h-[92dvh] overflow-y-auto">
+          <div className="carz-card rounded-t-3xl sm:rounded-2xl w-full max-w-md p-5 pb-safe-page sm:pb-5 flex flex-col gap-4 max-h-full sm:max-h-[90dvh] overflow-y-auto">
             <div className="flex items-center justify-between gap-2">
               <BilingualLabel ar="تسجيل عربية جديدة" en="Quick Walk-In" size="md" />
               <button
@@ -762,7 +762,7 @@ export function CounterDashboard() {
                     value={walkInName}
                     onChange={(e) => setWalkInName(e.target.value)}
                     placeholder="عميل مباشر"
-                    className="carz-input w-full rounded-xl px-3.5 py-2.5 text-[14px] font-medium"
+                    className="carz-input w-full rounded-xl px-3.5 py-2.5 text-[16px] font-medium"
                   />
                 </div>
 
@@ -778,7 +778,7 @@ export function CounterDashboard() {
                     value={walkInPhone}
                     onChange={(e) => setWalkInPhone(e.target.value)}
                     placeholder="010 1234 5678"
-                    className="carz-input ltr-num w-full rounded-xl px-3.5 py-2.5 text-[14px] font-semibold text-left"
+                    className="carz-input ltr-num w-full rounded-xl px-3.5 py-2.5 text-[16px] font-semibold text-left"
                   />
                 </div>
               </div>

@@ -120,9 +120,38 @@
   animation: cyanWashFlow 2.2s linear infinite;
 }
 
-/* Safe area bottom padding for iOS/Android PWA standalone mode */
+/* iOS Dynamic Island, Notch & Home Indicator safe-area helpers */
+.pt-safe-header {
+  padding-top: calc(0.625rem + env(safe-area-inset-top, 0px));
+}
+
+.pt-safe-page {
+  padding-top: max(1.5rem, calc(env(safe-area-inset-top, 0px) + 1rem));
+}
+
+.pb-safe-page {
+  padding-bottom: max(1.5rem, calc(env(safe-area-inset-bottom, 0px) + 1rem));
+}
+
 .pb-safe {
-  padding-bottom: max(0.5rem, env(safe-area-inset-bottom));
+  padding-bottom: max(0.5rem, env(safe-area-inset-bottom, 0px));
+}
+
+.bottom-above-nav {
+  bottom: calc(65px + max(0.5rem, env(safe-area-inset-bottom, 0px)));
+}
+
+.pb-main-nav {
+  padding-bottom: calc(6.5rem + env(safe-area-inset-bottom, 0px));
+}
+
+.pb-main-nav-cta {
+  padding-bottom: calc(11.5rem + env(safe-area-inset-bottom, 0px));
+}
+
+.px-safe {
+  padding-left: max(1rem, env(safe-area-inset-left, 0px));
+  padding-right: max(1rem, env(safe-area-inset-right, 0px));
 }
 
 /* Hide scrollbars on horizontal slot pickers while keeping touch scroll smooth */

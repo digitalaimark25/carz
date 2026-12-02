@@ -118,7 +118,7 @@ export function LoyaltyTab({
               onChange={(e) => setCarDraft(e.target.value)}
               placeholder="مثال: كيا سيراتو أبيض"
               autoFocus
-              className="carz-input w-full rounded-xl px-3.5 py-2.5 text-[15px] font-semibold"
+              className="carz-input w-full rounded-xl px-3.5 py-2.5 text-[16px] font-semibold"
             />
             <div className="flex items-center gap-2">
               <button

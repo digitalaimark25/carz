@@ -96,10 +96,10 @@ export function AuthPage() {
   };
 
   return (
-    <div className="min-h-dvh bg-[#0B0E14] text-white flex flex-col items-center justify-center px-4 py-8">
-      <div className="w-full max-w-md flex flex-col gap-6">
+    <div className="min-h-dvh bg-[#0B0E14] text-white flex flex-col items-center justify-start sm:justify-center px-4 pt-safe-page pb-safe-page">
+      <div className="w-full max-w-md flex flex-col gap-5 sm:gap-6">
         {/* Brand Logo Hero (~84px height) */}
-        <header className="flex flex-col items-center text-center pt-2">
+        <header className="flex flex-col items-center text-center pt-1">
           <div className="relative flex items-center justify-center mb-3">
             <img
               src="/logo.png"
@@ -183,7 +183,7 @@ export function AuthPage() {
                     value={fullName}
                     onChange={(e) => setFullName(e.target.value)}
                     placeholder="مثال: أحمد طارق"
-                    className="carz-input w-full rounded-xl py-3 pr-10 pl-3.5 text-[15px] font-medium"
+                    className="carz-input w-full rounded-xl py-3 pr-10 pl-3.5 text-[16px] font-medium"
                     required
                   />
                 </div>
@@ -206,7 +206,7 @@ export function AuthPage() {
                   value={phone}
                   onChange={(e) => setPhone(e.target.value)}
                   placeholder="010 1234 5678"
-                  className="carz-input ltr-num w-full rounded-xl py-3 pr-10 pl-3.5 text-[15px] font-semibold text-left"
+                  className="carz-input ltr-num w-full rounded-xl py-3 pr-10 pl-3.5 text-[16px] font-semibold text-left"
                   required
                 />
               </div>
@@ -226,7 +226,7 @@ export function AuthPage() {
                     value={carInfo}
                     onChange={(e) => setCarInfo(e.target.value)}
                     placeholder="مثال: كيا سيراتو أبيض"
-                    className="carz-input w-full rounded-xl py-3 pr-10 pl-3.5 text-[15px] font-medium"
+                    className="carz-input w-full rounded-xl py-3 pr-10 pl-3.5 text-[16px] font-medium"
                     required
                   />
                 </div>
@@ -248,7 +248,7 @@ export function AuthPage() {
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   placeholder="••••••••"
-                  className="carz-input w-full rounded-xl py-3 pr-10 pl-11 text-[15px] font-medium text-left"
+                  className="carz-input w-full rounded-xl py-3 pr-10 pl-11 text-[16px] font-medium text-left"
                   required
                 />
                 <button

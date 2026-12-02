@@ -9,7 +9,7 @@ import { BilingualLabel } from './components/BilingualLabel';
 
 function FullScreenLoader() {
   return (
-    <div className="min-h-dvh bg-[#0B0E14] text-white flex flex-col items-center justify-center gap-4 px-4">
+    <div className="min-h-dvh bg-[#0B0E14] text-white flex flex-col items-center justify-center gap-4 px-4 pt-safe-page pb-safe-page">
       <img
         src="/logo.png"
         alt="Carz"
