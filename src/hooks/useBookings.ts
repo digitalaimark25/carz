@@ -3,6 +3,7 @@ import {
   addDoc,
   collection,
   doc,
+  getDocs,
   limit,
   onSnapshot,
   orderBy,
@@ -14,7 +15,7 @@ import {
   type DocumentData,
 } from 'firebase/firestore';
 import { db } from '../lib/firebase';
-import { CARZ_STORE } from '../lib/storeInfo';
+import { CARZ_STORE, getLocalDateKey } from '../lib/storeInfo';
 import type { Booking, BookingAddonSnapshot, BookingStatus, WashService } from '../types';
 
 function normalizeAddons(raw: unknown): BookingAddonSnapshot[] {
@@ -52,6 +53,7 @@ function mapDocToBooking(id: string, data: DocumentData): Booking {
     service_name_en: String(data.service_name_en ?? data.main_service_en ?? ''),
     addons: normalizeAddons(data.addons),
     total_price: Number(data.total_price ?? 0),
+    slot_date: data.slot_date ? String(data.slot_date) : undefined,
     slot_time: String(data.slot_time ?? 'Walk-in Now'),
     used_free_wash: Boolean(data.used_free_wash),
     status: (data.status as BookingStatus) || 'waiting',
@@ -85,6 +87,10 @@ export function generateTicketCode(): string {
   return `#CZ-${num}`;
 }
 
+export function makeSlotKey(dateKey: string, slotTime: string): string {
+  return `${dateKey}__${slotTime}`;
+}
+
 export interface CreateBookingPayload {
   userId: string | null;
   customerName: string;
@@ -92,11 +98,29 @@ export interface CreateBookingPayload {
   carInfo: string;
   mainService: WashService;
   addons: WashService[];
+  slotDate?: string;
   slotTime: string;
   useFreeWash?: boolean;
 }
 
 export async function createBooking(payload: CreateBookingPayload): Promise<string> {
+  const slotDate = payload.slotDate || getLocalDateKey(new Date());
+
+  // Enforce 4-cars-per-hour capacity for scheduled hourly time slots
+  if (payload.slotTime !== 'Walk-in Now') {
+    const existingSnap = await getDocs(
+      query(collection(db, 'bookings'), where('slot_date', '==', slotDate))
+    );
+    const bookedInSlot = existingSnap.docs.filter((d) => {
+      const data = d.data();
+      return data.slot_time === payload.slotTime && data.status !== 'cancelled';
+    }).length;
+
+    if (bookedInSlot >= CARZ_STORE.maxCarsPerSlot) {
+      throw new Error('SLOT_FULL');
+    }
+  }
+
   const addonSnapshots: BookingAddonSnapshot[] = payload.addons.map((a) => ({
     id: a.id,
     name_ar: a.name_ar,
@@ -124,6 +148,7 @@ export async function createBooking(payload: CreateBookingPayload): Promise<stri
     service_name_en: payload.mainService.name_en,
     addons: addonSnapshots,
     total_price: totalPrice,
+    slot_date: slotDate,
     slot_time: payload.slotTime,
     used_free_wash: usedFreeWash,
     status: 'waiting',
@@ -256,6 +281,45 @@ export function useLiveQueue(enabled = true) {
     estimatedMins,
     loading: enabled && !loaded,
   };
+}
+
+/**
+ * Live Firestore subscription tracking booked car counts per (dateKey, slotTime)
+ * across Today + 2 days upfront (single-field `in` query, no composite index needed).
+ */
+export function useSlotAvailability(dateKeys: string[], enabled = true) {
+  const [slotCounts, setSlotCounts] = useState<Record<string, number>>({});
+  const dateKeysJoined = dateKeys.join(',');
+
+  useEffect(() => {
+    if (!enabled || dateKeys.length === 0) return;
+
+    const q = query(collection(db, 'bookings'), where('slot_date', 'in', dateKeys));
+    const unsubscribe = onSnapshot(
+      q,
+      (snapshot) => {
+        const counts: Record<string, number> = {};
+        for (const d of snapshot.docs) {
+          const data = d.data();
+          if (data.status === 'cancelled') continue;
+          const dateKey = String(data.slot_date ?? '');
+          const slotTime = String(data.slot_time ?? '');
+          if (!dateKey || !slotTime || slotTime === 'Walk-in Now') continue;
+          const key = makeSlotKey(dateKey, slotTime);
+          counts[key] = (counts[key] ?? 0) + 1;
+        }
+        setSlotCounts(counts);
+      },
+      (err) => {
+        console.warn('[Carz] Slot availability listener error:', err);
+      }
+    );
+
+    return () => unsubscribe();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [enabled, dateKeysJoined]);
+
+  return slotCounts;
 }
 
 /**

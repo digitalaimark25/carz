@@ -29,6 +29,7 @@ import {
 } from '../hooks/useBookings';
 import { useServices } from '../hooks/useServices';
 import { formatPhoneDisplay, sanitizePhone } from '../lib/phoneAuth';
+import { formatSlotDateBadge } from '../lib/storeInfo';
 import type { Booking, BookingStatus } from '../types';
 
 const DEMO_PIN = '1234';
@@ -541,6 +542,11 @@ export function CounterDashboard() {
                         </span>
                         <span className="inline-flex items-center gap-1 rounded-lg bg-[#0B0E14] border border-[#263042] px-2.5 py-1 text-[12px] font-bold text-[#38BDF8]">
                           <Clock className="w-3.5 h-3.5 shrink-0" />
+                          {booking.slot_date && booking.slot_time !== 'Walk-in Now' && (
+                            <span className="text-white/90">
+                              {formatSlotDateBadge(booking.slot_date)} •
+                            </span>
+                          )}
                           <span className="ltr-num">{booking.slot_time}</span>
                         </span>
                       </div>

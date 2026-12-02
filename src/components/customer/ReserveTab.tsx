@@ -1,4 +1,5 @@
 import {
+  CalendarDays,
   Check,
   Clock,
   Gift,
@@ -8,7 +9,13 @@ import {
   Zap,
 } from 'lucide-react';
 import { BilingualLabel } from '../BilingualLabel';
-import { CARZ_TIME_SLOTS } from '../../lib/storeInfo';
+import { makeSlotKey } from '../../hooks/useBookings';
+import {
+  CARZ_HOURLY_SLOTS,
+  CARZ_STORE,
+  WALK_IN_SLOT,
+  type BookingDayOption,
+} from '../../lib/storeInfo';
 import type { BilingualMessage, WashService } from '../../types';
 
 interface ReserveTabProps {
@@ -24,8 +31,12 @@ interface ReserveTabProps {
   freeWashes: number;
   useFreeWash: boolean;
   onToggleFreeWash: () => void;
+  bookingDays: BookingDayOption[];
+  selectedDate: string;
+  onSelectDate: (dateKey: string) => void;
   selectedSlot: string;
   onSelectSlot: (slot: string) => void;
+  slotCounts: Record<string, number>;
   error: BilingualMessage | null;
 }
 
@@ -42,10 +53,19 @@ export function ReserveTab({
   freeWashes,
   useFreeWash,
   onToggleFreeWash,
+  bookingDays,
+  selectedDate,
+  onSelectDate,
   selectedSlot,
   onSelectSlot,
+  slotCounts,
   error,
 }: ReserveTabProps) {
+  const activeDay = bookingDays.find((d) => d.dateKey === selectedDate) ?? bookingDays[0];
+  const visibleSlots = activeDay?.isToday
+    ? [WALK_IN_SLOT, ...CARZ_HOURLY_SLOTS]
+    : CARZ_HOURLY_SLOTS;
+
   return (
     <div className="flex flex-col gap-5">
       {/* Page Title */}
@@ -251,35 +271,84 @@ export function ReserveTab({
         </div>
       </section>
 
-      {/* Time Slot Picker (Horizontal Scrollable Pills: Walk-in Now + 12:30 PM → 1:00 AM) */}
+      {/* Day & 1-Hour Time Slot Picker (Today + 2 Days Upfront, 4 Cars / Hour) */}
       <section className="flex flex-col gap-3">
-        <div className="flex items-center justify-between">
-          <BilingualLabel ar="اختار المعاد" en="Pick a Time" size="md" />
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <CalendarDays className="w-4 h-4 text-[#38BDF8] shrink-0" />
+            <BilingualLabel ar="اختار اليوم والمعاد" en="Pick Day & 1-Hr Slot" size="md" />
+          </div>
           <span className="ltr-num text-[11px] font-semibold text-[#38BDF8]">
-            {selectedSlot === 'Walk-in Now' ? 'Now' : selectedSlot}
+            {activeDay?.ar} • {selectedSlot === 'Walk-in Now' ? 'Now' : selectedSlot}
           </span>
         </div>
 
+        {/* 3-Day Selector: Today, Tomorrow, Day After */}
+        <div className="grid grid-cols-3 gap-2">
+          {bookingDays.map((day) => {
+            const isSelected = day.dateKey === selectedDate;
+            return (
+              <button
+                key={day.dateKey}
+                id={`day-${day.dateKey}`}
+                type="button"
+                onClick={() => onSelectDate(day.dateKey)}
+                aria-pressed={isSelected}
+                className={`rounded-xl py-2.5 px-2 border transition-all flex flex-col items-center justify-center text-center cursor-pointer ${
+                  isSelected
+                    ? 'bg-[#192130] border-[#38BDF8] shadow-[0_0_0_1px_rgba(56,189,248,0.35)]'
+                    : 'bg-[#141923] border-[#263042] hover:border-[#36455E]'
+                }`}
+              >
+                <span
+                  className={`text-[14px] font-extrabold leading-tight ${
+                    isSelected ? 'text-[#38BDF8]' : 'text-white'
+                  }`}
+                >
+                  {day.ar}
+                </span>
+                <span
+                  dir="ltr"
+                  className={`text-[10px] font-medium leading-tight mt-0.5 ${
+                    isSelected ? 'text-white/80' : 'text-[#94A3B8]/70'
+                  }`}
+                >
+                  {day.en}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+
+        {/* Horizontal 1-Hour Time Slots with Live 4-Car Capacity */}
         <div className="flex items-center gap-2 overflow-x-auto no-scrollbar slot-scroll-strip pb-1 -mx-4 px-4">
-          {CARZ_TIME_SLOTS.map((slot) => {
-            const isSelected = selectedSlot === slot.value;
+          {visibleSlots.map((slot) => {
             const isWalkIn = Boolean(slot.isWalkIn);
+            const bookedCount = isWalkIn
+              ? 0
+              : (slotCounts[makeSlotKey(selectedDate, slot.value)] ?? 0);
+            const spotsLeft = Math.max(0, CARZ_STORE.maxCarsPerSlot - bookedCount);
+            const isFull = !isWalkIn && spotsLeft === 0;
+            const isSelected = selectedSlot === slot.value && !isFull;
 
             return (
               <button
                 key={slot.value}
                 id={`slot-${slot.value.replace(/\s+/g, '-').toLowerCase()}`}
                 type="button"
+                disabled={isFull}
                 onClick={() => onSelectSlot(slot.value)}
                 aria-pressed={isSelected}
-                className={`shrink-0 rounded-xl px-3.5 py-2.5 border transition-all flex items-center gap-2 cursor-pointer ${
-                  isSelected
-                    ? isWalkIn
-                      ? 'bg-[#38BDF8] border-[#38BDF8] text-[#0B0E14] shadow-[0_6px_18px_-6px_rgba(56,189,248,0.6)]'
-                      : 'bg-[#DC2626] border-[#DC2626] text-white shadow-[0_6px_18px_-6px_rgba(220,38,38,0.5)]'
-                    : isWalkIn
-                      ? 'bg-[#38BDF8]/12 border-[#38BDF8]/50 text-[#38BDF8] hover:border-[#38BDF8]'
-                      : 'bg-[#141923] border-[#263042] text-white hover:border-[#36455E]'
+                className={`shrink-0 rounded-xl px-3.5 py-2.5 border transition-all flex items-center gap-2 ${
+                  isFull
+                    ? 'bg-[#0E121A] border-[#1F293B] text-[#64748B] opacity-55 cursor-not-allowed'
+                    : isSelected
+                      ? isWalkIn
+                        ? 'bg-[#38BDF8] border-[#38BDF8] text-[#0B0E14] shadow-[0_6px_18px_-6px_rgba(56,189,248,0.6)] cursor-pointer'
+                        : 'bg-[#DC2626] border-[#DC2626] text-white shadow-[0_6px_18px_-6px_rgba(220,38,38,0.5)] cursor-pointer'
+                      : isWalkIn
+                        ? 'bg-[#38BDF8]/12 border-[#38BDF8]/50 text-[#38BDF8] hover:border-[#38BDF8] cursor-pointer'
+                        : 'bg-[#141923] border-[#263042] text-white hover:border-[#36455E] cursor-pointer'
                 }`}
               >
                 {isWalkIn && <Zap className="w-4 h-4 shrink-0 fill-current" />}
@@ -288,31 +357,49 @@ export function ReserveTab({
                     className={`text-[14px] font-extrabold leading-tight ${
                       !isWalkIn ? 'ltr-num' : ''
                     } ${
-                      isSelected
-                        ? isWalkIn
-                          ? 'text-[#0B0E14]'
-                          : 'text-white'
-                        : isWalkIn
-                          ? 'text-[#38BDF8]'
-                          : 'text-white'
+                      isFull
+                        ? 'text-[#64748B] line-through'
+                        : isSelected
+                          ? isWalkIn
+                            ? 'text-[#0B0E14]'
+                            : 'text-white'
+                          : isWalkIn
+                            ? 'text-[#38BDF8]'
+                            : 'text-white'
                     }`}
                   >
                     {slot.ar}
                   </span>
-                  <span
-                    dir="ltr"
-                    className={`text-[10px] font-semibold leading-tight mt-0.5 ${
-                      isSelected
-                        ? isWalkIn
-                          ? 'text-[#0B0E14]/75'
-                          : 'text-white/80'
-                        : isWalkIn
-                          ? 'text-[#38BDF8]/80'
-                          : 'text-[#94A3B8]/70'
-                    }`}
-                  >
-                    {slot.en}
-                  </span>
+
+                  {isWalkIn ? (
+                    <span
+                      dir="ltr"
+                      className={`text-[10px] font-semibold leading-tight mt-0.5 ${
+                        isSelected ? 'text-[#0B0E14]/75' : 'text-[#38BDF8]/80'
+                      }`}
+                    >
+                      {slot.en}
+                    </span>
+                  ) : isFull ? (
+                    <span className="text-[10px] font-bold text-red-400/90 leading-tight mt-0.5">
+                      ممتلئ • Full
+                    </span>
+                  ) : (
+                    <span
+                      className={`text-[10px] font-bold leading-tight mt-0.5 ${
+                        isSelected
+                          ? 'text-white/90'
+                          : spotsLeft === 1
+                            ? 'text-amber-400'
+                            : 'text-[#38BDF8]'
+                      }`}
+                    >
+                      <span className="ltr-num">
+                        {spotsLeft}/{CARZ_STORE.maxCarsPerSlot}
+                      </span>{' '}
+                      متاح
+                    </span>
+                  )}
                 </span>
               </button>
             );

@@ -12,45 +12,136 @@ export const CARZ_STORE = {
   phoneHref: 'tel:01040015114',
   whatsappHref: 'https://wa.me/201040015114',
   stampsForFreeWash: 5,
+  maxCarsPerSlot: 4,
+  bookingDaysAhead: 2, // Today + 2 days upfront (3 days total)
 } as const;
+
+export interface BookingDayOption {
+  dateKey: string; // YYYY-MM-DD (local)
+  ar: string;
+  en: string;
+  shortDate: string; // e.g., "Dec 2"
+  isToday: boolean;
+}
 
 export interface TimeSlotOption {
   value: string;
   ar: string;
   en: string;
+  rangeLabel?: string; // e.g., "12:30 – 1:30 PM"
   isWalkIn?: boolean;
 }
 
-/**
- * Generates horizontal time slot pills:
- * Highlighted "Walk-in Now" at the start + 30-min intervals from 12:30 PM to 1:00 AM.
- */
-export function buildCarzTimeSlots(): TimeSlotOption[] {
-  const slots: TimeSlotOption[] = [
-    {
-      value: 'Walk-in Now',
-      ar: 'دلوقتي',
-      en: 'Walk-in Now',
-      isWalkIn: true,
-    },
-  ];
+export function getLocalDateKey(date: Date): string {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, '0');
+  const day = String(date.getDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
+}
 
-  // Start at 12:30 PM (750 mins) and step every 30 mins until 1:00 AM next day (1500 mins)
-  for (let mins = 12 * 60 + 30; mins <= 25 * 60; mins += 30) {
-    const normalized = mins % (24 * 60);
-    const hour24 = Math.floor(normalized / 60);
-    const minute = normalized % 60;
-    const period = hour24 >= 12 ? 'PM' : 'AM';
-    const hour12 = hour24 % 12 === 0 ? 12 : hour24 % 12;
-    const label = `${hour12}:${minute === 0 ? '00' : '30'} ${period}`;
+export function formatShortDate(date: Date): string {
+  return date.toLocaleDateString('en-US', {
+    month: 'short',
+    day: 'numeric',
+  });
+}
+
+/**
+ * Returns Today + 2 days upfront (3 bookable days total).
+ */
+export function buildBookingDays(baseDate = new Date()): BookingDayOption[] {
+  const days: BookingDayOption[] = [];
+
+  for (let offset = 0; offset <= CARZ_STORE.bookingDaysAhead; offset += 1) {
+    const d = new Date(baseDate.getFullYear(), baseDate.getMonth(), baseDate.getDate() + offset);
+    const dateKey = getLocalDateKey(d);
+    const shortDate = formatShortDate(d);
+
+    if (offset === 0) {
+      days.push({
+        dateKey,
+        ar: 'النهاردة',
+        en: `Today • ${shortDate}`,
+        shortDate,
+        isToday: true,
+      });
+    } else if (offset === 1) {
+      days.push({
+        dateKey,
+        ar: 'بكرة',
+        en: `Tomorrow • ${shortDate}`,
+        shortDate,
+        isToday: false,
+      });
+    } else {
+      const weekdayEn = d.toLocaleDateString('en-US', { weekday: 'short' });
+      days.push({
+        dateKey,
+        ar: 'بعد بكرة',
+        en: `${weekdayEn} • ${shortDate}`,
+        shortDate,
+        isToday: false,
+      });
+    }
+  }
+
+  return days;
+}
+
+/**
+ * Formats a stored `YYYY-MM-DD` dateKey into a compact bilingual day label for tickets.
+ */
+export function formatSlotDateBadge(dateKey?: string): string | null {
+  if (!dateKey) return null;
+  const today = new Date();
+  const todayKey = getLocalDateKey(today);
+  if (dateKey === todayKey) return 'النهاردة';
+
+  const tomorrow = new Date(today.getFullYear(), today.getMonth(), today.getDate() + 1);
+  if (dateKey === getLocalDateKey(tomorrow)) return 'بكرة';
+
+  const dayAfter = new Date(today.getFullYear(), today.getMonth(), today.getDate() + 2);
+  if (dateKey === getLocalDateKey(dayAfter)) return 'بعد بكرة';
+
+  return dateKey;
+}
+
+function formatHourFromMinutes(totalMins: number): string {
+  const normalized = totalMins % (24 * 60);
+  const hour24 = Math.floor(normalized / 60);
+  const minute = normalized % 60;
+  const period = hour24 >= 12 ? 'PM' : 'AM';
+  const hour12 = hour24 % 12 === 0 ? 12 : hour24 % 12;
+  return `${hour12}:${String(minute).padStart(2, '0')} ${period}`;
+}
+
+export const WALK_IN_SLOT: TimeSlotOption = {
+  value: 'Walk-in Now',
+  ar: 'دلوقتي',
+  en: 'Walk-in Now',
+  isWalkIn: true,
+};
+
+/**
+ * Generates 1-hour time slots covering Carz's daily operating hours:
+ * 12:30 PM to 1:30 AM (13 hourly slots, each holding up to 4 cars).
+ */
+export function buildHourlyTimeSlots(): TimeSlotOption[] {
+  const slots: TimeSlotOption[] = [];
+
+  // 12:30 PM (750 mins) -> 12:30 AM (1470 mins), step 60 mins (1 hour per slot)
+  for (let startMins = 12 * 60 + 30; startMins <= 24 * 60 + 30; startMins += 60) {
+    const startLabel = formatHourFromMinutes(startMins);
+    const endLabel = formatHourFromMinutes(startMins + 60);
     slots.push({
-      value: label,
-      ar: label,
-      en: period === 'PM' ? 'Today' : 'Late Night',
+      value: startLabel,
+      ar: startLabel,
+      en: `${startLabel} – ${endLabel}`,
+      rangeLabel: `${startLabel} – ${endLabel}`,
     });
   }
 
   return slots;
 }
 
-export const CARZ_TIME_SLOTS: TimeSlotOption[] = buildCarzTimeSlots();
+export const CARZ_HOURLY_SLOTS: TimeSlotOption[] = buildHourlyTimeSlots();

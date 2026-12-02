@@ -46,6 +46,7 @@ export interface Booking {
   service_name_en: string;
   addons: BookingAddonSnapshot[];
   total_price: number;
+  slot_date?: string;
   slot_time: string;
   used_free_wash: boolean;
   status: BookingStatus;

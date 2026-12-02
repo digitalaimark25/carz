@@ -6,11 +6,18 @@ import { StatusTab } from '../components/customer/StatusTab';
 import { useAuth } from '../context/useAuth';
 import {
   createBooking,
+  makeSlotKey,
   useCustomerBookings,
   useLiveQueue,
+  useSlotAvailability,
 } from '../hooks/useBookings';
 import { useServices } from '../hooks/useServices';
-import { CARZ_TIME_SLOTS } from '../lib/storeInfo';
+import {
+  buildBookingDays,
+  CARZ_HOURLY_SLOTS,
+  CARZ_STORE,
+  WALK_IN_SLOT,
+} from '../lib/storeInfo';
 import type { BilingualMessage } from '../types';
 
 export function CustomerApp() {
@@ -23,10 +30,15 @@ export function CustomerApp() {
     loading: bookingsLoading,
   } = useCustomerBookings(user?.uid);
 
+  const bookingDays = useMemo(() => buildBookingDays(), []);
+  const dateKeys = useMemo(() => bookingDays.map((d) => d.dateKey), [bookingDays]);
+  const slotCounts = useSlotAvailability(dateKeys, Boolean(user));
+
   const [activeTab, setActiveTab] = useState<CustomerTab>('book');
   const [selectedMainId, setSelectedMainId] = useState<string>('');
   const [selectedAddonIds, setSelectedAddonIds] = useState<string[]>([]);
-  const [selectedSlot, setSelectedSlot] = useState<string>(CARZ_TIME_SLOTS[0].value);
+  const [selectedDate, setSelectedDate] = useState<string>(() => bookingDays[0].dateKey);
+  const [selectedSlot, setSelectedSlot] = useState<string>(WALK_IN_SLOT.value);
   const [useFreeWash, setUseFreeWash] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [bookingError, setBookingError] = useState<BilingualMessage | null>(null);
@@ -50,6 +62,26 @@ export function CustomerApp() {
     return mainCost + addonsCost;
   }, [selectedMain, selectedAddons, effectiveUseFreeWash]);
 
+  const isSelectedSlotFull = useMemo(() => {
+    if (selectedSlot === WALK_IN_SLOT.value) return false;
+    const booked = slotCounts[makeSlotKey(selectedDate, selectedSlot)] ?? 0;
+    return booked >= CARZ_STORE.maxCarsPerSlot;
+  }, [selectedDate, selectedSlot, slotCounts]);
+
+  const handleSelectDate = (dateKey: string) => {
+    setSelectedDate(dateKey);
+    setBookingError(null);
+    const dayObj = bookingDays.find((d) => d.dateKey === dateKey);
+    if (dayObj?.isToday) {
+      setSelectedSlot(WALK_IN_SLOT.value);
+    } else {
+      const firstOpen = CARZ_HOURLY_SLOTS.find(
+        (s) => (slotCounts[makeSlotKey(dateKey, s.value)] ?? 0) < CARZ_STORE.maxCarsPerSlot
+      );
+      setSelectedSlot(firstOpen ? firstOpen.value : CARZ_HOURLY_SLOTS[0].value);
+    }
+  };
+
   const toggleAddon = (id: string) => {
     setSelectedAddonIds((prev) =>
       prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]
@@ -57,7 +89,7 @@ export function CustomerApp() {
   };
 
   const handleConfirmBooking = async () => {
-    if (!selectedMain || !user) return;
+    if (!selectedMain || !user || isSelectedSlotFull) return;
     setBookingError(null);
     setSubmitting(true);
 
@@ -69,20 +101,30 @@ export function CustomerApp() {
         carInfo: profile?.car_info || 'سيارة',
         mainService: selectedMain,
         addons: selectedAddons,
+        slotDate: selectedDate,
         slotTime: selectedSlot,
         useFreeWash: effectiveUseFreeWash,
       });
 
       setSelectedAddonIds([]);
       setUseFreeWash(false);
-      setSelectedSlot(CARZ_TIME_SLOTS[0].value);
+      setSelectedDate(bookingDays[0].dateKey);
+      setSelectedSlot(WALK_IN_SLOT.value);
       setActiveTab('status');
     } catch (err) {
       console.error('[Carz] Booking creation failed:', err);
-      setBookingError({
-        ar: 'معرفناش نأكد الحجز دلوقتي، جرب تاني',
-        en: 'Could not confirm booking — please try again',
-      });
+      const isSlotFull = err instanceof Error && err.message === 'SLOT_FULL';
+      setBookingError(
+        isSlotFull
+          ? {
+              ar: 'المعاد ده اكتمل (4 عربيات)، اختار معاد تاني',
+              en: 'This 1-hour slot is full (4/4 cars) — pick another time',
+            }
+          : {
+              ar: 'معرفناش نأكد الحجز دلوقتي، جرب تاني',
+              en: 'Could not confirm booking — please try again',
+            }
+      );
     } finally {
       setSubmitting(false);
     }
@@ -108,7 +150,7 @@ export function CustomerApp() {
         activeTab === 'book' ? (
           <ConfirmBookingBar
             totalPrice={totalPrice}
-            disabled={!selectedMain}
+            disabled={!selectedMain || isSelectedSlotFull}
             submitting={submitting}
             onConfirm={handleConfirmBooking}
           />
@@ -129,8 +171,15 @@ export function CustomerApp() {
           freeWashes={freeWashes}
           useFreeWash={effectiveUseFreeWash}
           onToggleFreeWash={() => setUseFreeWash((prev) => !prev)}
+          bookingDays={bookingDays}
+          selectedDate={selectedDate}
+          onSelectDate={handleSelectDate}
           selectedSlot={selectedSlot}
-          onSelectSlot={setSelectedSlot}
+          onSelectSlot={(slot) => {
+            setSelectedSlot(slot);
+            setBookingError(null);
+          }}
+          slotCounts={slotCounts}
           error={bookingError}
         />
       )}

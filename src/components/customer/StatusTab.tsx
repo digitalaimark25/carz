@@ -11,7 +11,7 @@ import {
   Ticket,
 } from 'lucide-react';
 import { BilingualLabel } from '../BilingualLabel';
-import { CARZ_STORE } from '../../lib/storeInfo';
+import { CARZ_STORE, formatSlotDateBadge } from '../../lib/storeInfo';
 import type { Booking } from '../../types';
 
 interface StatusTabProps {
@@ -190,6 +190,11 @@ export function StatusTab({ activeBooking, loading, onGoToReserve }: StatusTabPr
                 <span className="inline-flex items-center gap-1.5 rounded-lg bg-[#0B0E14] border border-[#263042] px-2.5 py-1">
                   <Clock className="w-3.5 h-3.5 text-[#38BDF8]" />
                   <span className="text-[12px] font-bold text-[#94A3B8]">المعاد:</span>
+                  {activeBooking.slot_date && activeBooking.slot_time !== 'Walk-in Now' && (
+                    <span className="text-[12px] font-bold text-[#38BDF8]">
+                      {formatSlotDateBadge(activeBooking.slot_date)} •
+                    </span>
+                  )}
                   <span className="ltr-num text-[12px] font-extrabold text-white">
                     {activeBooking.slot_time === 'Walk-in Now'
                       ? 'Walk-in Now'
