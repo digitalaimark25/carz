@@ -77,7 +77,7 @@ export function CustomerShell({
         <main
           className={`flex-1 px-4 pt-4 ${
             bottomSlot
-              ? 'pb-40'
+              ? 'pb-[calc(13.5rem+env(safe-area-inset-bottom))]'
               : 'pb-[calc(5.5rem+env(safe-area-inset-bottom))]'
           }`}
         >
@@ -87,7 +87,7 @@ export function CustomerShell({
         {/* Optional Sticky Action Slot above Bottom Nav (e.g. Confirm Booking CTA on Tab 1) */}
         {bottomSlot && (
           <div className="fixed bottom-[calc(68px+env(safe-area-inset-bottom))] inset-x-0 z-30 pointer-events-none">
-            <div className="max-w-md mx-auto pointer-events-auto px-4 pb-2.5 pt-3 bg-gradient-to-t from-[#0B0E14] via-[#0B0E14]/95 to-transparent">
+            <div className="max-w-md mx-auto pointer-events-auto px-4 pb-2 pt-2 bg-[#0B0E14]/95 backdrop-blur-md border-t border-[#263042]/70">
               {bottomSlot}
             </div>
           </div>
