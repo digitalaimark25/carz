@@ -504,18 +504,20 @@ export function CounterDashboard() {
                         </button>
                       )}
 
-                      {/* Small Red Cancel Icon Button */}
-                      <button
-                        id={`counter-cancel-${booking.id}`}
-                        type="button"
-                        disabled={isBusy}
-                        onClick={() => handleProgressStatus(booking, 'cancelled')}
-                        title="إلغاء الحجز / Cancel Booking"
-                        aria-label="إلغاء الحجز / Cancel Booking"
-                        className="w-12 h-12 rounded-xl bg-[#DC2626]/12 border border-[#DC2626]/40 hover:bg-[#DC2626]/25 text-[#DC2626] flex items-center justify-center shrink-0 transition-colors cursor-pointer disabled:opacity-50"
-                      >
-                        <XCircle className="w-5 h-5" />
-                      </button>
+                      {/* Small Red Cancel Icon Button — ONLY allowed while car is still 'waiting' */}
+                      {status === 'waiting' && (
+                        <button
+                          id={`counter-cancel-${booking.id}`}
+                          type="button"
+                          disabled={isBusy}
+                          onClick={() => handleProgressStatus(booking, 'cancelled')}
+                          title="إلغاء الحجز / Cancel Booking"
+                          aria-label="إلغاء الحجز / Cancel Booking"
+                          className="w-12 h-12 rounded-xl bg-[#DC2626]/12 border border-[#DC2626]/40 hover:bg-[#DC2626]/25 text-[#DC2626] flex items-center justify-center shrink-0 transition-colors cursor-pointer disabled:opacity-50"
+                        >
+                          <XCircle className="w-5 h-5" />
+                        </button>
+                      )}
                     </div>
                   </article>
                 );
