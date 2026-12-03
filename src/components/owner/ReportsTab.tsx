@@ -31,12 +31,14 @@ function getBookingDateKey(booking: Booking): string {
 }
 
 export function ReportsTab({ bookings, loading }: ReportsTabProps) {
-  const todayKey = useMemo(() => getLocalDateKey(new Date()), []);
-  const yesterdayKey = useMemo(() => {
-    const d = new Date();
-    d.setDate(d.getDate() - 1);
-    return getLocalDateKey(d);
-  }, []);
+  const [{ todayKey, yesterdayKey }] = useState(() => {
+    const now = new Date();
+    const yest = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1);
+    return {
+      todayKey: getLocalDateKey(now),
+      yesterdayKey: getLocalDateKey(yest),
+    };
+  });
 
   const [mode, setMode] = useState<ReportRangeMode>('today');
   const [customDate, setCustomDate] = useState<string>(todayKey);
