@@ -50,3 +50,15 @@ export function formatPhoneDisplay(phone: string): string {
   }
   return digits || phone;
 }
+
+/**
+ * Computes a SHA-256 hex digest of `${localPhone}:${recoveryPin}` using Web Crypto API
+ * so the raw 4-digit recovery PIN is never stored in Firestore.
+ */
+export async function hashRecoveryPin(localPhone: string, recoveryPin: string): Promise<string> {
+  const payload = `${localPhone}:${recoveryPin.trim()}`;
+  const encoded = new TextEncoder().encode(payload);
+  const hashBuffer = await crypto.subtle.digest('SHA-256', encoded);
+  const hashBytes = Array.from(new Uint8Array(hashBuffer));
+  return hashBytes.map((b) => b.toString(16).padStart(2, '0')).join('');
+}

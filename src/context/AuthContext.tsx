@@ -15,7 +15,12 @@ import {
   setDoc,
 } from 'firebase/firestore';
 import { auth, db } from '../lib/firebase';
-import { authEmailToPhone, phoneToAuthEmail, sanitizePhone } from '../lib/phoneAuth';
+import {
+  authEmailToPhone,
+  hashRecoveryPin,
+  phoneToAuthEmail,
+  sanitizePhone,
+} from '../lib/phoneAuth';
 import { ensureServicesSeeded } from '../lib/seedServices';
 import type { UserProfile } from '../types';
 import { AuthContext, type SignUpInput } from './useAuth';
@@ -148,24 +153,31 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     await signInWithEmailAndPassword(auth, email, password);
   }, []);
 
-  const signUp = useCallback(async ({ fullName, phone, carInfo, password }: SignUpInput) => {
-    const sanitizedPhone = sanitizePhone(phone);
-    const email = phoneToAuthEmail(sanitizedPhone);
+  const signUp = useCallback(
+    async ({ fullName, phone, carInfo, password, recoveryPin }: SignUpInput) => {
+      const sanitizedPhone = sanitizePhone(phone);
+      const email = phoneToAuthEmail(sanitizedPhone);
+      const recoveryPinHash = await hashRecoveryPin(sanitizedPhone, recoveryPin);
 
-    const credential = await createUserWithEmailAndPassword(auth, email, password);
-    const uid = credential.user.uid;
+      const credential = await createUserWithEmailAndPassword(auth, email, password);
+      const uid = credential.user.uid;
 
-    await setDoc(doc(db, 'users', sanitizedPhone), {
-      uid,
-      full_name: fullName.trim(),
-      phone: sanitizedPhone,
-      car_info: carInfo.trim(),
-      stamps: 0,
-      free_washes: 0,
-      role: 'customer',
-      created_at: serverTimestamp(),
-    });
-  }, []);
+      await setDoc(doc(db, 'users', sanitizedPhone), {
+        uid,
+        full_name: fullName.trim(),
+        phone: sanitizedPhone,
+        car_info: carInfo.trim(),
+        recoveryPinHash,
+        pinAttempts: 0,
+        pinLockedUntil: null,
+        stamps: 0,
+        free_washes: 0,
+        role: 'customer',
+        created_at: serverTimestamp(),
+      });
+    },
+    []
+  );
 
   const signOut = useCallback(async () => {
     await firebaseSignOut(auth);

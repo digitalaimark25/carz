@@ -6,6 +6,7 @@ import {
   Clock,
   Eye,
   EyeOff,
+  KeyRound,
   Loader2,
   Lock,
   MapPin,
@@ -20,6 +21,7 @@ import { CARZ_STORE } from '../lib/storeInfo';
 import type { BilingualMessage } from '../types';
 
 type AuthMode = 'signin' | 'signup';
+const RECOVERY_PIN_REGEX = /^\d{4}$/;
 
 export function AuthPage() {
   const { signIn, signUp } = useAuth();
@@ -30,6 +32,7 @@ export function AuthPage() {
   const [phone, setPhone] = useState('');
   const [carInfo, setCarInfo] = useState('');
   const [password, setPassword] = useState('');
+  const [recoveryPin, setRecoveryPin] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<BilingualMessage | null>(null);
@@ -77,6 +80,13 @@ export function AuthPage() {
         });
         return;
       }
+      if (!RECOVERY_PIN_REGEX.test(recoveryPin)) {
+        setError({
+          ar: 'رمز الاسترداد لازم يكون 4 أرقام بالضبط',
+          en: 'Recovery PIN must be exactly 4 digits',
+        });
+        return;
+      }
     }
 
     setSubmitting(true);
@@ -89,6 +99,7 @@ export function AuthPage() {
           phone: digits,
           carInfo: carInfo.trim(),
           password,
+          recoveryPin,
         });
       }
       navigate('/', { replace: true });
@@ -287,6 +298,43 @@ export function AuthPage() {
                 </button>
               )}
             </div>
+
+            {/* Sign Up Only: 4-Digit Recovery PIN */}
+            {mode === 'signup' && (
+              <div className="flex flex-col gap-1.5">
+                <label htmlFor="auth-recovery-pin" className="px-0.5">
+                  <BilingualLabel
+                    ar="رمز الاسترداد (4 أرقام)"
+                    en="Recovery PIN (4 digits)"
+                    size="sm"
+                  />
+                </label>
+                <div className="relative">
+                  <KeyRound className="w-4 h-4 text-[#38BDF8] absolute top-1/2 -translate-y-1/2 right-3.5 pointer-events-none" />
+                  <input
+                    id="auth-recovery-pin"
+                    type="password"
+                    inputMode="numeric"
+                    maxLength={4}
+                    pattern="\d{4}"
+                    dir="ltr"
+                    value={recoveryPin}
+                    onChange={(e) =>
+                      setRecoveryPin(e.target.value.replace(/\D/g, '').slice(0, 4))
+                    }
+                    placeholder="••••"
+                    className="carz-input ltr-num w-full rounded-xl py-3 pr-10 pl-3.5 text-[18px] font-black tracking-[0.35em] text-left"
+                    required
+                  />
+                </div>
+                <p className="text-[11px] font-medium text-[#94A3B8] leading-snug px-0.5">
+                  احفظ هذا الرمز المكون من 4 أرقام لاستعادة كلمة المرور عند نسيانها
+                  <span dir="ltr" className="block text-[10px] text-[#94A3B8]/70 mt-0.5">
+                    Remember this 4-digit PIN to reset your password anytime
+                  </span>
+                </p>
+              </div>
+            )}
 
             {/* Password Reset Success Toast */}
             {successToast && (

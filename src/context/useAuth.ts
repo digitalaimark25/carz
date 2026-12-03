@@ -7,6 +7,7 @@ export interface SignUpInput {
   phone: string;
   carInfo: string;
   password: string;
+  recoveryPin: string;
 }
 
 export interface AuthContextValue {
