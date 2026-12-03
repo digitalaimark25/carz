@@ -168,11 +168,17 @@ export function CounterDashboard() {
             id="counter-logout-btn"
             type="button"
             onClick={() => void signOut()}
-            aria-label="تسجيل الخروج / Sign Out"
-            title="تسجيل الخروج / Sign Out"
-            className="w-9 h-9 rounded-xl bg-[#141923] border border-[#263042] hover:border-[#DC2626]/60 text-[#94A3B8] hover:text-red-400 flex items-center justify-center transition-colors shrink-0 cursor-pointer"
+            aria-label="خروج / Log Out"
+            title="خروج / Log Out"
+            className="rounded-xl bg-[#141923] border border-[#263042] hover:border-[#DC2626]/60 text-[#94A3B8] hover:text-red-400 px-3 py-1.5 flex items-center gap-1.5 transition-colors shrink-0 cursor-pointer"
           >
-            <LogOut className="w-4 h-4" />
+            <LogOut className="w-4 h-4 shrink-0" />
+            <span className="inline-flex flex-col items-start text-start leading-none">
+              <span className="text-[12px] font-bold text-white leading-tight">خروج</span>
+              <span dir="ltr" className="text-[9.5px] font-medium text-[#94A3B8]/80 leading-tight">
+                Log Out
+              </span>
+            </span>
           </button>
         </div>
       </header>
