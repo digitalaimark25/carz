@@ -40,6 +40,23 @@
     -webkit-tap-highlight-color: transparent;
   }
 
+  /* Full-screen viewport container: 100dvh in Safari browser, full 100vh in iOS standalone PWA */
+  .app-viewport {
+    height: 100vh;
+    height: 100dvh;
+    width: 100%;
+  }
+
+  @media all and (display-mode: standalone) {
+    html,
+    body,
+    #root,
+    .app-viewport {
+      height: 100vh;
+      min-height: 100vh;
+    }
+  }
+
   /* Native-feeling internal vertical scroll container for iOS Safari & standalone PWA */
   .app-scroll {
     overflow-y: auto;

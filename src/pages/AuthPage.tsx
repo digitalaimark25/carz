@@ -96,7 +96,7 @@ export function AuthPage() {
   };
 
   return (
-    <div className="fixed inset-0 bg-[#0B0E14] text-white app-scroll">
+    <div className="app-viewport bg-[#0B0E14] text-white app-scroll">
       <div className="min-h-full w-full flex flex-col items-center justify-start sm:justify-center px-4 pt-safe-page pb-safe-page">
       <div className="w-full max-w-md flex flex-col gap-5 sm:gap-6">
         {/* Brand Logo Hero (~84px height) */}

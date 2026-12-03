@@ -41,7 +41,7 @@ export function CustomerShell({
   }, [activeTab]);
 
   return (
-    <div className="fixed inset-0 bg-[#0B0E14] text-white flex justify-center overflow-hidden">
+    <div className="app-viewport bg-[#0B0E14] text-white flex justify-center overflow-hidden">
       <div className="w-full max-w-md h-full flex flex-col md:border-x md:border-[#263042] bg-[#0B0E14]">
         {/* Top Header: Flex-locked solid #0B0E14 below Dynamic Island / iOS status bar */}
         <header className="shrink-0 z-30 bg-[#0B0E14] border-b border-[#263042] pt-[env(safe-area-inset-top)]">

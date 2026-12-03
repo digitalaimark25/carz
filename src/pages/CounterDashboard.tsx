@@ -143,7 +143,7 @@ export function CounterDashboard() {
   };
 
   return (
-    <div className="fixed inset-0 bg-[#0B0E14] text-white flex flex-col overflow-hidden">
+    <div className="app-viewport bg-[#0B0E14] text-white flex flex-col overflow-hidden">
       {/* Counter Header: Flex-locked solid #0B0E14 with iOS status-bar/notch safe-area inset + Logout */}
       <header className="shrink-0 z-30 bg-[#0B0E14] border-b border-[#263042] pt-[env(safe-area-inset-top)]">
         <div className="max-w-5xl mx-auto px-4 py-3 flex items-center justify-between gap-3">
