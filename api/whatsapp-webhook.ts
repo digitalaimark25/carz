@@ -1,5 +1,4 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
-import { getAdminDb, sanitizeEgyptianPhone } from './_firebaseAdmin.js';
 
 const OTP_TTL_MS = 10 * 60 * 1000; // 10 minutes
 
@@ -39,14 +38,14 @@ async function sendWhatsAppText(to: string, body: string): Promise<void> {
 }
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
-  // GET: Meta Webhook Verification
+  // GET: Meta Webhook Verification (zero Firebase imports so verification never fails on cold start)
   if (req.method === 'GET') {
     const mode = getQueryString(req.query['hub.mode']);
     const token = getQueryString(req.query['hub.verify_token']);
     const challenge = getQueryString(req.query['hub.challenge']);
 
     if (mode === 'subscribe' && token && token === process.env.WHATSAPP_VERIFY_TOKEN) {
-      return res.status(200).send(challenge);
+      return res.status(200).send(String(challenge));
     }
 
     return res.status(403).send('Forbidden');
@@ -59,6 +58,9 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       if (!message?.from) {
         return res.status(200).json({ ok: true });
       }
+
+      // Lazy-load firebase-admin only for POST requests
+      const { getAdminDb, sanitizeEgyptianPhone } = await import('./_firebaseAdmin.js');
 
       const senderWaId = String(message.from);
       const localPhone = sanitizeEgyptianPhone(senderWaId);
@@ -94,7 +96,6 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       return res.status(200).json({ ok: true });
     } catch (error) {
       console.error('[Carz WhatsApp] Webhook handler error:', error);
-      // Return 200 to prevent Meta webhook retry storms on transient errors
       return res.status(200).json({ ok: true });
     }
   }
