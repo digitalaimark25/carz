@@ -2,6 +2,7 @@ import { useState, type FormEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   Car,
+  CheckCircle2,
   Clock,
   Eye,
   EyeOff,
@@ -11,6 +12,7 @@ import {
   Phone,
   User,
 } from 'lucide-react';
+import { ForgotPasswordModal } from '../components/auth/ForgotPasswordModal';
 import { BilingualLabel } from '../components/BilingualLabel';
 import { mapFirebaseAuthError, useAuth } from '../context/useAuth';
 import { sanitizePhone } from '../lib/phoneAuth';
@@ -31,6 +33,8 @@ export function AuthPage() {
   const [showPassword, setShowPassword] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<BilingualMessage | null>(null);
+  const [forgotOpen, setForgotOpen] = useState(false);
+  const [successToast, setSuccessToast] = useState<BilingualMessage | null>(null);
 
   const switchMode = (nextMode: AuthMode) => {
     setMode(nextMode);
@@ -261,7 +265,45 @@ export function AuthPage() {
                   {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                 </button>
               </div>
+
+              {mode === 'signin' && (
+                <button
+                  id="auth-forgot-password-btn"
+                  type="button"
+                  onClick={() => {
+                    setError(null);
+                    setForgotOpen(true);
+                  }}
+                  className="self-end mt-1 px-1 py-0.5 text-end hover:opacity-90 transition-opacity cursor-pointer"
+                >
+                  <BilingualLabel
+                    ar="نسيت كلمة السر؟"
+                    en="Forgot Password?"
+                    size="xs"
+                    align="end"
+                    arClassName="text-[#38BDF8]"
+                    enClassName="text-[#94A3B8]/70"
+                  />
+                </button>
+              )}
             </div>
+
+            {/* Password Reset Success Toast */}
+            {successToast && (
+              <div
+                role="status"
+                className="rounded-xl bg-[#10B981]/12 border border-[#10B981]/45 px-3.5 py-2.5 flex items-center gap-2.5"
+              >
+                <CheckCircle2 className="w-4 h-4 text-[#10B981] shrink-0" />
+                <BilingualLabel
+                  ar={successToast.ar}
+                  en={successToast.en}
+                  size="xs"
+                  arClassName="text-[#10B981]"
+                  enClassName="text-emerald-200/80"
+                />
+              </div>
+            )}
 
             {/* Error Alert */}
             {error && (
@@ -339,6 +381,24 @@ export function AuthPage() {
         </footer>
       </div>
       </div>
+
+      {forgotOpen && (
+        <ForgotPasswordModal
+          initialPhone={phone}
+          onClose={() => setForgotOpen(false)}
+          onSuccess={(sanitizedPhone) => {
+            setForgotOpen(false);
+            setMode('signin');
+            setPhone(sanitizedPhone);
+            setPassword('');
+            setError(null);
+            setSuccessToast({
+              ar: 'تم تغيير كلمة السر بنجاح',
+              en: 'Password reset successfully — sign in now',
+            });
+          }}
+        />
+      )}
     </div>
   );
 }
