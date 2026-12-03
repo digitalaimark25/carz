@@ -6,7 +6,14 @@ import {
   signOut as firebaseSignOut,
   type User,
 } from 'firebase/auth';
-import { doc, onSnapshot, serverTimestamp, setDoc } from 'firebase/firestore';
+import {
+  deleteDoc,
+  doc,
+  getDoc,
+  onSnapshot,
+  serverTimestamp,
+  setDoc,
+} from 'firebase/firestore';
 import { auth, db } from '../lib/firebase';
 import { authEmailToPhone, phoneToAuthEmail, sanitizePhone } from '../lib/phoneAuth';
 import { ensureServicesSeeded } from '../lib/seedServices';
@@ -59,6 +66,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         return;
       }
 
+      let migrationAttempted = false;
       const userRef = doc(db, 'users', phoneFromEmail);
       unsubscribeProfile = onSnapshot(
         userRef,
@@ -75,6 +83,39 @@ export function AuthProvider({ children }: { children: ReactNode }) {
               role: (data.role as UserProfile['role']) || 'customer',
               created_at: data.created_at ?? null,
             });
+            setLoading(false);
+          } else if (!migrationAttempted) {
+            migrationAttempted = true;
+            // Seamlessly migrate legacy users/{uid} doc -> users/{phoneFromEmail}
+            void (async () => {
+              try {
+                const legacyRef = doc(db, 'users', firebaseUser.uid);
+                const legacySnap = await getDoc(legacyRef);
+                if (legacySnap.exists()) {
+                  const legacyData = legacySnap.data();
+                  await setDoc(userRef, {
+                    ...legacyData,
+                    uid: firebaseUser.uid,
+                    phone: phoneFromEmail,
+                  });
+                  await deleteDoc(legacyRef).catch(() => undefined);
+                  return; // onSnapshot will fire immediately with the migrated doc
+                }
+              } catch (err) {
+                console.warn('[Carz] Legacy user doc migration skipped:', err);
+              }
+              setProfile({
+                uid: firebaseUser.uid,
+                full_name: 'عميل كارز',
+                phone: phoneFromEmail,
+                car_info: '',
+                stamps: 0,
+                free_washes: 0,
+                role: 'customer',
+                created_at: null,
+              });
+              setLoading(false);
+            })();
           } else {
             setProfile({
               uid: firebaseUser.uid,
@@ -86,8 +127,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
               role: 'customer',
               created_at: null,
             });
+            setLoading(false);
           }
-          setLoading(false);
         },
         (err) => {
           console.error('[Carz] Failed listening to user profile:', err);
