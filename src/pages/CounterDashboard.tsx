@@ -1,26 +1,23 @@
-import { useEffect, useMemo, useState, type FormEvent } from 'react';
-import { Link } from 'react-router-dom';
+import { useMemo, useState, type FormEvent } from 'react';
 import {
-  ArrowUpRight,
   Car,
   Check,
   CheckCircle2,
   Clock,
-  Delete,
   Droplets,
   Gift,
   Loader2,
-  Lock,
+  LogOut,
   Phone,
   Play,
   Plus,
-  ShieldCheck,
   Sparkles,
   User,
   X,
   XCircle,
 } from 'lucide-react';
 import { BilingualLabel } from '../components/BilingualLabel';
+import { useAuth } from '../context/useAuth';
 import {
   completeBookingTransaction,
   createBooking,
@@ -31,9 +28,6 @@ import { useServices } from '../hooks/useServices';
 import { formatPhoneDisplay, sanitizePhone } from '../lib/phoneAuth';
 import { formatSlotDateBadge } from '../lib/storeInfo';
 import type { Booking, BookingStatus } from '../types';
-
-const DEMO_PIN = '1234';
-const PIN_STORAGE_KEY = 'carz_counter_unlocked';
 
 type QueueFilter = 'all' | 'waiting' | 'washing' | 'ready';
 
@@ -58,171 +52,15 @@ const STATUS_BADGE: Record<
   },
 };
 
-function CounterPinModal({ onUnlock }: { onUnlock: () => void }) {
-  const [pin, setPin] = useState('');
-  const [error, setError] = useState(false);
-
-  const handleDigit = (digit: string) => {
-    setError(false);
-    setPin((prev) => {
-      if (prev.length >= 4) return prev;
-      const next = prev + digit;
-      if (next.length === 4) {
-        if (next === DEMO_PIN) {
-          sessionStorage.setItem(PIN_STORAGE_KEY, '1');
-          setTimeout(() => onUnlock(), 80);
-        } else {
-          setTimeout(() => {
-            setError(true);
-            setPin('');
-          }, 120);
-        }
-      }
-      return next;
-    });
-  };
-
-  const handleBackspace = () => {
-    setError(false);
-    setPin((prev) => prev.slice(0, -1));
-  };
-
-  useEffect(() => {
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (/^[0-9]$/.test(e.key)) {
-        handleDigit(e.key);
-      } else if (e.key === 'Backspace') {
-        handleBackspace();
-      }
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  });
-
-  return (
-    <div
-      role="dialog"
-      aria-modal="true"
-      aria-label="Counter PIN Gate"
-      className="fixed inset-0 z-50 bg-[#0B0E14]/95 backdrop-blur-md flex items-center justify-center px-4 pt-safe-page pb-safe-page overflow-y-auto"
-    >
-      <div className="carz-card rounded-2xl w-full max-w-xs p-6 flex flex-col items-center gap-5">
-        <img
-          src="/logo.png"
-          alt="Carz"
-          className="h-[54px] w-auto object-contain select-none"
-        />
-
-        <div className="flex flex-col items-center text-center gap-1">
-          <div className="inline-flex items-center gap-1.5 text-[#38BDF8] mb-0.5">
-            <ShieldCheck className="w-4 h-4" />
-            <span dir="ltr" className="text-[11px] font-bold uppercase tracking-wider">
-              Staff Access
-            </span>
-          </div>
-          <BilingualLabel
-            ar="دخل الرقم السري للكاونتر"
-            en="Enter 4-Digit Counter PIN"
-            size="md"
-            align="center"
-          />
-          <p
-            dir="ltr"
-            className="text-[11px] font-semibold text-[#94A3B8]/80 bg-[#0B0E14] border border-[#263042] rounded-full px-3 py-0.5 mt-1.5"
-          >
-            Demo PIN: 1234
-          </p>
-        </div>
-
-        {/* 4 PIN Indicators */}
-        <div dir="ltr" className="flex items-center justify-center gap-3">
-          {[0, 1, 2, 3].map((idx) => {
-            const filled = idx < pin.length;
-            return (
-              <div
-                key={idx}
-                className={`w-11 h-12 rounded-xl border-2 flex items-center justify-center transition-all ${
-                  error
-                    ? 'border-[#DC2626] bg-[#DC2626]/12'
-                    : filled
-                      ? 'border-[#38BDF8] bg-[#38BDF8]/15'
-                      : 'border-[#263042] bg-[#0B0E14]'
-                }`}
-              >
-                <span
-                  className={`w-3 h-3 rounded-full transition-transform ${
-                    filled ? 'bg-[#38BDF8] scale-100' : 'bg-[#263042] scale-75'
-                  }`}
-                />
-              </div>
-            );
-          })}
-        </div>
-
-        {error && (
-          <BilingualLabel
-            ar="الرقم السري غلط، جرب 1234"
-            en="Incorrect PIN — try 1234"
-            size="xs"
-            align="center"
-            arClassName="text-red-400"
-            enClassName="text-red-300/75"
-          />
-        )}
-
-        {/* Numeric Keypad */}
-        <div dir="ltr" className="grid grid-cols-3 gap-2.5 w-full">
-          {['1', '2', '3', '4', '5', '6', '7', '8', '9'].map((num) => (
-            <button
-              key={num}
-              id={`pin-key-${num}`}
-              type="button"
-              onClick={() => handleDigit(num)}
-              className="h-12 rounded-xl bg-[#0B0E14] border border-[#263042] hover:border-[#38BDF8]/60 active:scale-95 text-[18px] font-extrabold text-white transition-all cursor-pointer"
-            >
-              {num}
-            </button>
-          ))}
-          <Link
-            to="/"
-            className="h-12 rounded-xl bg-[#0B0E14] border border-[#263042] hover:border-[#94A3B8]/50 text-[11px] font-bold text-[#94A3B8] flex items-center justify-center"
-          >
-            Back
-          </Link>
-          <button
-            id="pin-key-0"
-            type="button"
-            onClick={() => handleDigit('0')}
-            className="h-12 rounded-xl bg-[#0B0E14] border border-[#263042] hover:border-[#38BDF8]/60 active:scale-95 text-[18px] font-extrabold text-white transition-all cursor-pointer"
-          >
-            0
-          </button>
-          <button
-            id="pin-key-backspace"
-            type="button"
-            onClick={handleBackspace}
-            aria-label="Backspace"
-            className="h-12 rounded-xl bg-[#0B0E14] border border-[#263042] hover:border-[#DC2626]/60 active:scale-95 text-[#94A3B8] hover:text-red-400 flex items-center justify-center transition-all cursor-pointer"
-          >
-            <Delete className="w-5 h-5" />
-          </button>
-        </div>
-      </div>
-    </div>
-  );
-}
-
 export function CounterDashboard() {
-  const [unlocked, setUnlocked] = useState<boolean>(
-    () => sessionStorage.getItem(PIN_STORAGE_KEY) === '1'
-  );
+  const { signOut } = useAuth();
   const {
     activeQueue,
     waitingCount,
     washingCount,
     completedTodayCount,
     loading,
-  } = useAllBookings(unlocked);
+  } = useAllBookings(true);
   const { mainServices, addonServices } = useServices();
 
   const [queueFilter, setQueueFilter] = useState<QueueFilter>('all');
@@ -259,11 +97,6 @@ export function CounterDashboard() {
     if (queueFilter === 'all') return activeQueue;
     return activeQueue.filter((b) => b.status === queueFilter);
   }, [activeQueue, queueFilter]);
-
-  const handleLock = () => {
-    sessionStorage.removeItem(PIN_STORAGE_KEY);
-    setUnlocked(false);
-  };
 
   const handleProgressStatus = async (booking: Booking, nextStatus: BookingStatus) => {
     setBusyBookingId(booking.id);
@@ -311,13 +144,10 @@ export function CounterDashboard() {
 
   return (
     <div className="min-h-dvh w-full bg-[#0B0E14] text-white flex flex-col overflow-x-hidden">
-      {/* 4-Digit PIN Modal */}
-      {!unlocked && <CounterPinModal onUnlock={() => setUnlocked(true)} />}
-
-      {/* Counter Header: Solid #0B0E14 with iOS status-bar/notch safe-area inset */}
+      {/* Counter Header: Solid #0B0E14 with iOS status-bar/notch safe-area inset + Logout */}
       <header className="sticky top-0 z-30 bg-[#0B0E14] border-b border-[#263042] pt-[env(safe-area-inset-top)]">
-        <div className="max-w-5xl mx-auto px-3.5 sm:px-4 py-3 flex items-center justify-between gap-2.5">
-          <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
+        <div className="max-w-5xl mx-auto px-4 py-3 flex items-center justify-between gap-3">
+          <div className="flex items-center gap-3 min-w-0">
             <img
               src="/logo.png"
               alt="Carz"
@@ -334,32 +164,21 @@ export function CounterDashboard() {
             </div>
           </div>
 
-          <div className="flex items-center gap-2 shrink-0">
-            <button
-              id="counter-lock-btn"
-              type="button"
-              onClick={handleLock}
-              title="Lock Counter"
-              aria-label="Lock Counter"
-              className="w-9 h-9 rounded-xl bg-[#141923] border border-[#263042] hover:border-[#38BDF8]/50 text-[#94A3B8] hover:text-white flex items-center justify-center transition-colors cursor-pointer"
-            >
-              <Lock className="w-4 h-4" />
-            </button>
-
-            <Link
-              to="/"
-              className="h-9 rounded-xl bg-[#141923] border border-[#263042] hover:border-[#38BDF8]/50 px-2.5 sm:px-3 inline-flex items-center gap-1 text-[12px] font-bold text-[#E2E8F0] transition-colors"
-            >
-              <span className="hidden sm:inline">تطبيق العميل</span>
-              <span className="sm:hidden">العميل</span>
-              <ArrowUpRight className="w-3.5 h-3.5 text-[#38BDF8]" />
-            </Link>
-          </div>
+          <button
+            id="counter-logout-btn"
+            type="button"
+            onClick={() => void signOut()}
+            aria-label="تسجيل الخروج / Sign Out"
+            title="تسجيل الخروج / Sign Out"
+            className="w-9 h-9 rounded-xl bg-[#141923] border border-[#263042] hover:border-[#DC2626]/60 text-[#94A3B8] hover:text-red-400 flex items-center justify-center transition-colors shrink-0 cursor-pointer"
+          >
+            <LogOut className="w-4 h-4" />
+          </button>
         </div>
       </header>
 
       {/* Main Content */}
-      <main className="max-w-5xl w-full mx-auto px-3.5 sm:px-4 pt-4 sm:pt-6 pb-safe-page flex flex-col gap-5 flex-1">
+      <main className="max-w-5xl w-full mx-auto px-4 pt-4 sm:pt-6 pb-[calc(1.5rem+env(safe-area-inset-bottom))] flex flex-col gap-5 flex-1">
         {/* Top Summary Strip (Waiting / Washing Now / Completed Today) */}
         <section
           aria-label="Live Queue Summary"
@@ -534,7 +353,7 @@ export function CounterDashboard() {
                       </span>
                     </div>
 
-                    {/* Ticket Code, Slot Time, Price or FREE WASH Badge */}
+                    {/* Ticket Code, Slot Date & Time, Price or FREE WASH Badge */}
                     <div className="flex items-center justify-between gap-2 flex-wrap">
                       <div className="flex items-center gap-2 flex-wrap">
                         <span className="ltr-num text-[16px] font-black text-white bg-[#0B0E14] border border-[#263042] rounded-lg px-2.5 py-1">
@@ -711,9 +530,9 @@ export function CounterDashboard() {
           role="dialog"
           aria-modal="true"
           aria-label="Quick Walk-In Form"
-          className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-end sm:items-center justify-center pt-safe-page sm:p-4"
+          className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-end sm:items-center justify-center pt-[env(safe-area-inset-top)] sm:p-4"
         >
-          <div className="carz-card rounded-t-3xl sm:rounded-2xl w-full max-w-md p-5 pb-safe-page sm:pb-5 flex flex-col gap-4 max-h-full sm:max-h-[90dvh] overflow-y-auto">
+          <div className="carz-card rounded-t-3xl sm:rounded-2xl w-full max-w-md p-5 pb-[calc(1.25rem+env(safe-area-inset-bottom))] sm:pb-5 flex flex-col gap-4 max-h-full sm:max-h-[90dvh] overflow-y-auto">
             <div className="flex items-center justify-between gap-2">
               <BilingualLabel ar="تسجيل عربية جديدة" en="Quick Walk-In" size="md" />
               <button

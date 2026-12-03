@@ -26,11 +26,13 @@ function FullScreenLoader() {
   );
 }
 
-function ProtectedCustomerRoute() {
-  const { user, loading } = useAuth();
+function RoleAwareHomeRoute() {
+  const { user, profile, loading } = useAuth();
   if (loading) return <FullScreenLoader />;
   if (!user) return <Navigate to="/auth" replace />;
-  return <CustomerApp />;
+
+  const isStaffOrAdmin = profile?.role === 'admin' || profile?.role === 'staff';
+  return isStaffOrAdmin ? <CounterDashboard /> : <CustomerApp />;
 }
 
 function PublicAuthRoute() {
@@ -45,9 +47,9 @@ export function App() {
     <AuthProvider>
       <BrowserRouter>
         <Routes>
-          <Route path="/" element={<ProtectedCustomerRoute />} />
+          <Route path="/" element={<RoleAwareHomeRoute />} />
           <Route path="/auth" element={<PublicAuthRoute />} />
-          <Route path="/counter" element={<CounterDashboard />} />
+          <Route path="/counter" element={<Navigate to="/" replace />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </BrowserRouter>
