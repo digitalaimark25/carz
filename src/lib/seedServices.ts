@@ -11,6 +11,7 @@ export const DEFAULT_SERVICES: WashService[] = [
     price_egp: 200,
     duration_mins: 35,
     sort_order: 1,
+    active: true,
   },
   {
     id: 'exterior-only',
@@ -20,6 +21,7 @@ export const DEFAULT_SERVICES: WashService[] = [
     price_egp: 120,
     duration_mins: 20,
     sort_order: 2,
+    active: true,
   },
   {
     id: 'interior-only',
@@ -29,6 +31,7 @@ export const DEFAULT_SERVICES: WashService[] = [
     price_egp: 120,
     duration_mins: 25,
     sort_order: 3,
+    active: true,
   },
   {
     id: 'body-wax',
@@ -38,6 +41,7 @@ export const DEFAULT_SERVICES: WashService[] = [
     price_egp: 100,
     duration_mins: 15,
     sort_order: 4,
+    active: true,
   },
   {
     id: 'trunk-clean',
@@ -47,6 +51,7 @@ export const DEFAULT_SERVICES: WashService[] = [
     price_egp: 50,
     duration_mins: 10,
     sort_order: 5,
+    active: true,
   },
   {
     id: 'engine-bay',
@@ -56,6 +61,7 @@ export const DEFAULT_SERVICES: WashService[] = [
     price_egp: 100,
     duration_mins: 15,
     sort_order: 6,
+    active: true,
   },
 ];
 

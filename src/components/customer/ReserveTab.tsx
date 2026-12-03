@@ -6,6 +6,8 @@ import {
   Loader2,
   Plus,
   Sparkles,
+  Tag,
+  X,
   Zap,
 } from 'lucide-react';
 import { BilingualLabel } from '../BilingualLabel';
@@ -16,7 +18,7 @@ import {
   WALK_IN_SLOT,
   type BookingDayOption,
 } from '../../lib/storeInfo';
-import type { BilingualMessage, WashService } from '../../types';
+import type { BilingualMessage, Discount, WashService } from '../../types';
 
 interface ReserveTabProps {
   queueCount: number;
@@ -37,6 +39,14 @@ interface ReserveTabProps {
   selectedSlot: string;
   onSelectSlot: (slot: string) => void;
   slotCounts: Record<string, number>;
+  promoInput: string;
+  onPromoInputChange: (val: string) => void;
+  appliedDiscount: Discount | null;
+  discountAmount: number;
+  promoLoading: boolean;
+  promoError: BilingualMessage | null;
+  onApplyPromo: () => void;
+  onRemovePromo: () => void;
   error: BilingualMessage | null;
 }
 
@@ -59,6 +69,14 @@ export function ReserveTab({
   selectedSlot,
   onSelectSlot,
   slotCounts,
+  promoInput,
+  onPromoInputChange,
+  appliedDiscount,
+  discountAmount,
+  promoLoading,
+  promoError,
+  onApplyPromo,
+  onRemovePromo,
   error,
 }: ReserveTabProps) {
   const activeDay = bookingDays.find((d) => d.dateKey === selectedDate) ?? bookingDays[0];
@@ -428,6 +446,78 @@ export function ReserveTab({
               )}
             </div>
           </div>
+        )}
+      </section>
+
+      {/* Compact Promo Code Input ("عندك كود خصم؟ / Promo Code") */}
+      <section className="carz-card rounded-2xl p-3.5 flex flex-col gap-2.5">
+        <div className="flex items-center gap-2">
+          <Tag className="w-4 h-4 text-[#38BDF8] shrink-0" />
+          <BilingualLabel ar="عندك كود خصم؟" en="Promo Code" size="sm" />
+        </div>
+
+        {appliedDiscount ? (
+          <div className="rounded-xl bg-[#10B981]/12 border border-[#10B981]/45 px-3.5 py-2.5 flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2 min-w-0">
+              <span className="ltr-num text-[14px] font-black text-white tracking-wider">
+                {appliedDiscount.code}
+              </span>
+              <span className="ltr-num rounded-md bg-[#10B981]/20 px-2 py-0.5 text-[12px] font-extrabold text-[#10B981]">
+                -{discountAmount} EGP
+              </span>
+            </div>
+
+            <button
+              id="remove-promo-btn"
+              type="button"
+              onClick={onRemovePromo}
+              aria-label="Remove promo code"
+              className="w-7 h-7 rounded-lg bg-[#0B0E14] border border-[#263042] text-[#94A3B8] hover:text-white flex items-center justify-center shrink-0 cursor-pointer"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+        ) : (
+          <div className="flex items-center gap-2">
+            <input
+              id="promo-code-input"
+              type="text"
+              dir="ltr"
+              value={promoInput}
+              onChange={(e) => onPromoInputChange(e.target.value.toUpperCase())}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') {
+                  e.preventDefault();
+                  onApplyPromo();
+                }
+              }}
+              placeholder="CARZ20"
+              className="carz-input flex-1 min-w-0 rounded-xl px-3.5 py-2.5 text-[16px] font-bold uppercase tracking-wider text-left"
+            />
+            <button
+              id="apply-promo-btn"
+              type="button"
+              disabled={promoLoading || !promoInput.trim()}
+              onClick={onApplyPromo}
+              className="shrink-0 rounded-xl bg-[#38BDF8] hover:bg-[#0EA5E9] disabled:opacity-45 text-[#0B0E14] px-4 py-2.5 font-extrabold text-[14px] flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+            >
+              {promoLoading ? (
+                <Loader2 className="w-4 h-4 animate-spin" />
+              ) : (
+                <span>تطبيق</span>
+              )}
+            </button>
+          </div>
+        )}
+
+        {promoError && (
+          <BilingualLabel
+            ar={promoError.ar}
+            en={promoError.en}
+            size="xs"
+            arClassName="text-red-300"
+            enClassName="text-red-200/75"
+          />
         )}
       </section>
 

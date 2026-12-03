@@ -1,0 +1,184 @@
+import { useEffect, useRef, useState } from 'react';
+import { BarChart3, Car, LogOut, SlidersHorizontal, Tag } from 'lucide-react';
+import { BilingualLabel } from '../components/BilingualLabel';
+import { CounterQueueView } from '../components/counter/CounterQueueView';
+import { DiscountsTab } from '../components/owner/DiscountsTab';
+import { ReportsTab } from '../components/owner/ReportsTab';
+import { ServicesTab } from '../components/owner/ServicesTab';
+import { useAuth } from '../context/useAuth';
+import { useAllBookings } from '../hooks/useBookings';
+import { useDiscounts } from '../hooks/useDiscounts';
+import { useServices } from '../hooks/useServices';
+
+type OwnerTab = 'queue' | 'reports' | 'services' | 'discounts';
+
+const OWNER_TABS: Array<{
+  id: OwnerTab;
+  ar: string;
+  en: string;
+  icon: typeof Car;
+}> = [
+  { id: 'queue', ar: 'الطابور', en: 'Queue', icon: Car },
+  { id: 'reports', ar: 'التقارير', en: 'Reports', icon: BarChart3 },
+  { id: 'services', ar: 'الخدمات', en: 'Services', icon: SlidersHorizontal },
+  { id: 'discounts', ar: 'الخصومات', en: 'Discounts', icon: Tag },
+];
+
+export function OwnerDashboard() {
+  const { signOut } = useAuth();
+  const [activeTab, setActiveTab] = useState<OwnerTab>('queue');
+  const scrollRef = useRef<HTMLElement>(null);
+
+  const {
+    bookings,
+    activeQueue,
+    waitingCount,
+    washingCount,
+    completedTodayCount,
+    loading: bookingsLoading,
+  } = useAllBookings(true);
+
+  const {
+    mainServices,
+    addonServices,
+    activeMainServices,
+    activeAddonServices,
+    loading: servicesLoading,
+  } = useServices();
+
+  const { discounts, loading: discountsLoading } = useDiscounts(true);
+
+  useEffect(() => {
+    scrollRef.current?.scrollTo({ top: 0 });
+  }, [activeTab]);
+
+  return (
+    <div className="app-viewport bg-[#0B0E14] text-white flex flex-col overflow-hidden">
+      {/* Owner Header: Solid #0B0E14 with iOS status-bar/notch safe-area inset + Log Out */}
+      <header className="shrink-0 z-30 bg-[#0B0E14] border-b border-[#263042] pt-[env(safe-area-inset-top)]">
+        <div className="max-w-5xl mx-auto px-4 py-3 flex items-center justify-between gap-3">
+          <div className="flex items-center gap-3 min-w-0">
+            <img
+              src="/logo.png"
+              alt="Carz"
+              className="h-[40px] w-auto object-contain select-none shrink-0"
+            />
+            <div className="h-6 w-px bg-[#263042] shrink-0" />
+            <div className="min-w-0">
+              <h1 className="text-[15px] sm:text-[16px] font-extrabold text-white leading-tight truncate">
+                لوحة المالك • <span dir="ltr">Owner</span>
+              </h1>
+              <p
+                dir="ltr"
+                className="text-[10px] sm:text-[11px] font-medium text-[#38BDF8]/80 truncate"
+              >
+                Carz Heliopolis Management
+              </p>
+            </div>
+          </div>
+
+          <button
+            id="owner-logout-btn"
+            type="button"
+            onClick={() => void signOut()}
+            aria-label="خروج / Log Out"
+            title="خروج / Log Out"
+            className="rounded-xl bg-[#141923] border border-[#263042] hover:border-[#DC2626]/60 text-[#94A3B8] hover:text-red-400 px-3 py-1.5 flex items-center gap-1.5 transition-colors shrink-0 cursor-pointer"
+          >
+            <LogOut className="w-4 h-4 shrink-0" />
+            <span className="inline-flex flex-col items-start text-start leading-none">
+              <span className="text-[12px] font-bold text-white leading-tight">خروج</span>
+              <span dir="ltr" className="text-[9.5px] font-medium text-[#94A3B8]/80 leading-tight">
+                Log Out
+              </span>
+            </span>
+          </button>
+        </div>
+      </header>
+
+      {/* Scrollable Middle Viewport */}
+      <main ref={scrollRef} className="flex-1 min-h-0 app-scroll">
+        <div className="max-w-5xl w-full mx-auto px-4 pt-4 sm:pt-6 pb-6">
+          {activeTab === 'queue' && (
+            <CounterQueueView
+              activeQueue={activeQueue}
+              waitingCount={waitingCount}
+              washingCount={washingCount}
+              completedTodayCount={completedTodayCount}
+              loading={bookingsLoading}
+              mainServices={activeMainServices}
+              addonServices={activeAddonServices}
+            />
+          )}
+
+          {activeTab === 'reports' && (
+            <ReportsTab bookings={bookings} loading={bookingsLoading} />
+          )}
+
+          {activeTab === 'services' && (
+            <ServicesTab
+              mainServices={mainServices}
+              addonServices={addonServices}
+              loading={servicesLoading}
+            />
+          )}
+
+          {activeTab === 'discounts' && (
+            <DiscountsTab discounts={discounts} loading={discountsLoading} />
+          )}
+        </div>
+      </main>
+
+      {/* 4-Tab Owner Bottom Navigation Bar */}
+      <nav
+        aria-label="Owner Navigation"
+        className="shrink-0 z-40 bg-[#141923] border-t border-[#263042] pb-[env(safe-area-inset-bottom)]"
+      >
+        <div className="max-w-5xl mx-auto grid grid-cols-4 h-[68px]">
+          {OWNER_TABS.map((tab) => {
+            const Icon = tab.icon;
+            const isActive = activeTab === tab.id;
+            const showQueueDot = tab.id === 'queue' && activeQueue.length > 0;
+
+            return (
+              <button
+                key={tab.id}
+                id={`owner-tab-${tab.id}`}
+                type="button"
+                onClick={() => setActiveTab(tab.id)}
+                aria-current={isActive ? 'page' : undefined}
+                className="relative h-full flex flex-col items-center justify-center px-1.5 transition-colors cursor-pointer"
+              >
+                <span
+                  className={`absolute top-0 inset-x-4 sm:inset-x-8 h-[3px] rounded-b-full transition-all ${
+                    isActive ? 'bg-[#DC2626] opacity-100' : 'bg-transparent opacity-0'
+                  }`}
+                />
+
+                <div className="relative mb-1">
+                  <Icon
+                    className={`w-5 h-5 transition-colors ${
+                      isActive ? 'text-[#DC2626]' : 'text-[#94A3B8]'
+                    }`}
+                  />
+                  {showQueueDot && (
+                    <span className="absolute -top-0.5 -left-1 w-2 h-2 rounded-full bg-[#38BDF8] ring-2 ring-[#141923]" />
+                  )}
+                </div>
+
+                <BilingualLabel
+                  ar={tab.ar}
+                  en={tab.en}
+                  size="xs"
+                  align="center"
+                  arClassName={isActive ? 'text-[#DC2626]' : 'text-[#E2E8F0]'}
+                  enClassName={isActive ? 'text-[#DC2626]/80' : 'text-[#94A3B8]/70'}
+                />
+              </button>
+            );
+          })}
+        </div>
+      </nav>
+    </div>
+  );
+}

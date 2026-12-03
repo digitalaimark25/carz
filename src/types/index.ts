@@ -10,9 +10,21 @@ export interface WashService {
   price_egp: number;
   duration_mins: number;
   sort_order: number;
+  active: boolean;
 }
 
-export type UserRole = 'customer' | 'staff' | 'admin';
+export type DiscountType = 'percent' | 'fixed';
+
+export interface Discount {
+  id: string;
+  code: string;
+  type: DiscountType;
+  value: number;
+  active: boolean;
+  created_at?: Timestamp | null;
+}
+
+export type UserRole = 'customer' | 'staff' | 'admin' | 'owner';
 
 export interface UserProfile {
   uid: string;
@@ -46,6 +58,8 @@ export interface Booking {
   service_name_en: string;
   addons: BookingAddonSnapshot[];
   total_price: number;
+  discount_code?: string | null;
+  discount_amount?: number;
   slot_date?: string;
   slot_time: string;
   used_free_wash: boolean;

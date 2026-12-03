@@ -5,6 +5,7 @@ import { useAuth } from './context/useAuth';
 import { AuthPage } from './pages/AuthPage';
 import { CounterDashboard } from './pages/CounterDashboard';
 import { CustomerApp } from './pages/CustomerApp';
+import { OwnerDashboard } from './pages/OwnerDashboard';
 import { BilingualLabel } from './components/BilingualLabel';
 
 function FullScreenLoader() {
@@ -31,8 +32,13 @@ function RoleAwareHomeRoute() {
   if (loading) return <FullScreenLoader />;
   if (!user) return <Navigate to="/auth" replace />;
 
-  const isStaffOrAdmin = profile?.role === 'admin' || profile?.role === 'staff';
-  return isStaffOrAdmin ? <CounterDashboard /> : <CustomerApp />;
+  if (profile?.role === 'owner') {
+    return <OwnerDashboard />;
+  }
+  if (profile?.role === 'staff' || profile?.role === 'admin') {
+    return <CounterDashboard />;
+  }
+  return <CustomerApp />;
 }
 
 function PublicAuthRoute() {

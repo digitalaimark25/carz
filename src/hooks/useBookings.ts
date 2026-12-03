@@ -54,6 +54,8 @@ function mapDocToBooking(id: string, data: DocumentData): Booking {
     service_name_en: String(data.service_name_en ?? data.main_service_en ?? ''),
     addons: normalizeAddons(data.addons),
     total_price: Number(data.total_price ?? 0),
+    discount_code: data.discount_code ? String(data.discount_code) : null,
+    discount_amount: typeof data.discount_amount === 'number' ? data.discount_amount : 0,
     slot_date: data.slot_date ? String(data.slot_date) : undefined,
     slot_time: String(data.slot_time ?? 'Walk-in Now'),
     used_free_wash: Boolean(data.used_free_wash),
@@ -102,6 +104,8 @@ export interface CreateBookingPayload {
   slotDate?: string;
   slotTime: string;
   useFreeWash?: boolean;
+  discountCode?: string | null;
+  discountAmount?: number;
 }
 
 export async function createBooking(payload: CreateBookingPayload): Promise<string> {
@@ -133,7 +137,9 @@ export async function createBooking(payload: CreateBookingPayload): Promise<stri
   const addonsTotal = addonSnapshots.reduce((sum, a) => sum + a.price_egp, 0);
   const usedFreeWash = Boolean(payload.useFreeWash);
   const mainPrice = usedFreeWash ? 0 : payload.mainService.price_egp;
-  const totalPrice = mainPrice + addonsTotal;
+  const subtotal = mainPrice + addonsTotal;
+  const discountAmount = Math.min(subtotal, Math.max(0, Math.round(payload.discountAmount ?? 0)));
+  const totalPrice = Math.max(0, subtotal - discountAmount);
 
   const ticketCode = generateTicketCode();
 
@@ -149,6 +155,8 @@ export async function createBooking(payload: CreateBookingPayload): Promise<stri
     service_name_en: payload.mainService.name_en,
     addons: addonSnapshots,
     total_price: totalPrice,
+    discount_code: payload.discountCode && discountAmount > 0 ? payload.discountCode : null,
+    discount_amount: discountAmount,
     slot_date: slotDate,
     slot_time: payload.slotTime,
     used_free_wash: usedFreeWash,
@@ -392,7 +400,7 @@ export function useAllBookings(enabled = true) {
   useEffect(() => {
     if (!enabled) return;
 
-    const q = query(collection(db, 'bookings'), orderBy('created_at', 'desc'), limit(120));
+    const q = query(collection(db, 'bookings'), orderBy('created_at', 'desc'), limit(1000));
     const unsubscribe = onSnapshot(
       q,
       (snapshot) => {

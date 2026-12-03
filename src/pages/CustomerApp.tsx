@@ -12,6 +12,10 @@ import {
   useLiveQueue,
   useSlotAvailability,
 } from '../hooks/useBookings';
+import {
+  calculateDiscountAmount,
+  lookupActiveDiscount,
+} from '../hooks/useDiscounts';
 import { useServices } from '../hooks/useServices';
 import {
   buildBookingDays,
@@ -19,11 +23,15 @@ import {
   CARZ_STORE,
   WALK_IN_SLOT,
 } from '../lib/storeInfo';
-import type { BilingualMessage } from '../types';
+import type { BilingualMessage, Discount } from '../types';
 
 export function CustomerApp() {
   const { user, profile, signOut } = useAuth();
-  const { mainServices, addonServices, loading: servicesLoading } = useServices();
+  const {
+    activeMainServices,
+    activeAddonServices,
+    loading: servicesLoading,
+  } = useServices();
   const {
     activeBooking,
     completedBookings,
@@ -40,6 +48,13 @@ export function CustomerApp() {
   const [selectedDate, setSelectedDate] = useState<string>(() => bookingDays[0].dateKey);
   const [selectedSlot, setSelectedSlot] = useState<string>(WALK_IN_SLOT.value);
   const [useFreeWash, setUseFreeWash] = useState(false);
+
+  // Promo code state
+  const [promoInput, setPromoInput] = useState('');
+  const [appliedDiscount, setAppliedDiscount] = useState<Discount | null>(null);
+  const [promoLoading, setPromoLoading] = useState(false);
+  const [promoError, setPromoError] = useState<BilingualMessage | null>(null);
+
   const [submitting, setSubmitting] = useState(false);
   const [cancelling, setCancelling] = useState(false);
   const [bookingError, setBookingError] = useState<BilingualMessage | null>(null);
@@ -53,20 +68,30 @@ export function CustomerApp() {
   const effectiveUseFreeWash = useFreeWash && freeWashes > 0;
 
   const selectedMain = useMemo(
-    () => mainServices.find((s) => s.id === selectedMainId) ?? mainServices[0] ?? null,
-    [mainServices, selectedMainId]
+    () =>
+      activeMainServices.find((s) => s.id === selectedMainId) ??
+      activeMainServices[0] ??
+      null,
+    [activeMainServices, selectedMainId]
   );
 
   const selectedAddons = useMemo(
-    () => addonServices.filter((a) => selectedAddonIds.includes(a.id)),
-    [addonServices, selectedAddonIds]
+    () => activeAddonServices.filter((a) => selectedAddonIds.includes(a.id)),
+    [activeAddonServices, selectedAddonIds]
   );
 
-  const totalPrice = useMemo(() => {
+  const subtotalPrice = useMemo(() => {
     const mainCost = !selectedMain ? 0 : effectiveUseFreeWash ? 0 : selectedMain.price_egp;
     const addonsCost = selectedAddons.reduce((sum, a) => sum + a.price_egp, 0);
     return mainCost + addonsCost;
   }, [selectedMain, selectedAddons, effectiveUseFreeWash]);
+
+  const discountAmount = useMemo(
+    () => calculateDiscountAmount(subtotalPrice, appliedDiscount),
+    [subtotalPrice, appliedDiscount]
+  );
+
+  const totalPrice = Math.max(0, subtotalPrice - discountAmount);
 
   const isSelectedSlotFull = useMemo(() => {
     if (selectedSlot === WALK_IN_SLOT.value) return false;
@@ -94,6 +119,39 @@ export function CustomerApp() {
     );
   };
 
+  const handleApplyPromo = async () => {
+    if (!promoInput.trim()) return;
+    setPromoError(null);
+    setPromoLoading(true);
+    try {
+      const found = await lookupActiveDiscount(promoInput);
+      if (!found) {
+        setAppliedDiscount(null);
+        setPromoError({
+          ar: 'كود الخصم غير صحيح أو متوقف',
+          en: 'Invalid or inactive promo code',
+        });
+      } else {
+        setAppliedDiscount(found);
+        setPromoInput(found.code);
+      }
+    } catch (err) {
+      console.error('[Carz] Promo lookup error:', err);
+      setPromoError({
+        ar: 'حصلت مشكلة في التحقق من الكود',
+        en: 'Could not verify promo code',
+      });
+    } finally {
+      setPromoLoading(false);
+    }
+  };
+
+  const handleRemovePromo = () => {
+    setAppliedDiscount(null);
+    setPromoInput('');
+    setPromoError(null);
+  };
+
   const handleConfirmBooking = async () => {
     if (!selectedMain || !user || isSelectedSlotFull) return;
     setBookingError(null);
@@ -110,10 +168,15 @@ export function CustomerApp() {
         slotDate: selectedDate,
         slotTime: selectedSlot,
         useFreeWash: effectiveUseFreeWash,
+        discountCode: appliedDiscount?.code ?? null,
+        discountAmount,
       });
 
       setSelectedAddonIds([]);
       setUseFreeWash(false);
+      setAppliedDiscount(null);
+      setPromoInput('');
+      setPromoError(null);
       setSelectedDate(bookingDays[0].dateKey);
       setSelectedSlot(WALK_IN_SLOT.value);
       setActiveTab('status');
@@ -178,8 +241,8 @@ export function CustomerApp() {
         <ReserveTab
           queueCount={queueCount}
           estimatedMins={estimatedMins}
-          mainServices={mainServices}
-          addonServices={addonServices}
+          mainServices={activeMainServices}
+          addonServices={activeAddonServices}
           servicesLoading={servicesLoading}
           selectedMain={selectedMain}
           onSelectMain={setSelectedMainId}
@@ -197,6 +260,17 @@ export function CustomerApp() {
             setBookingError(null);
           }}
           slotCounts={slotCounts}
+          promoInput={promoInput}
+          onPromoInputChange={(val) => {
+            setPromoInput(val);
+            if (promoError) setPromoError(null);
+          }}
+          appliedDiscount={appliedDiscount}
+          discountAmount={discountAmount}
+          promoLoading={promoLoading}
+          promoError={promoError}
+          onApplyPromo={() => void handleApplyPromo()}
+          onRemovePromo={handleRemovePromo}
           error={bookingError}
         />
       )}
