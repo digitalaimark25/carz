@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { useEffect, useRef, type ReactNode } from 'react';
 import { Award, CalendarPlus, Car, LogOut, MapPin } from 'lucide-react';
 import { CARZ_STORE } from '../lib/storeInfo';
 import { BilingualLabel } from './BilingualLabel';
@@ -33,11 +33,18 @@ export function CustomerShell({
   bottomSlot,
   children,
 }: CustomerShellProps) {
+  const scrollRef = useRef<HTMLElement>(null);
+
+  // Reset scroll to top cleanly when switching tabs
+  useEffect(() => {
+    scrollRef.current?.scrollTo({ top: 0 });
+  }, [activeTab]);
+
   return (
-    <div className="min-h-dvh w-full bg-[#0B0E14] text-white overflow-x-hidden">
-      <div className="max-w-md mx-auto min-h-dvh flex flex-col relative md:border-x md:border-[#263042] bg-[#0B0E14]">
-        {/* Top Header: Solid #0B0E14 with iOS status-bar/notch safe-area inset */}
-        <header className="sticky top-0 z-30 bg-[#0B0E14] border-b border-[#263042] pt-[env(safe-area-inset-top)]">
+    <div className="fixed inset-0 bg-[#0B0E14] text-white flex justify-center overflow-hidden">
+      <div className="w-full max-w-md h-full flex flex-col md:border-x md:border-[#263042] bg-[#0B0E14]">
+        {/* Top Header: Flex-locked solid #0B0E14 below Dynamic Island / iOS status bar */}
+        <header className="shrink-0 z-30 bg-[#0B0E14] border-b border-[#263042] pt-[env(safe-area-inset-top)]">
           <div className="px-4 py-3 flex items-center justify-between gap-3">
             <div className="flex items-center gap-3 min-w-0">
               <img
@@ -73,80 +80,70 @@ export function CustomerShell({
           </div>
         </header>
 
-        {/* Main Scrollable Content */}
-        <main
-          className={`flex-1 px-4 pt-4 ${
-            bottomSlot
-              ? 'pb-[calc(13.5rem+env(safe-area-inset-bottom))]'
-              : 'pb-[calc(5.5rem+env(safe-area-inset-bottom))]'
-          }`}
-        >
+        {/* Internal Scrollable Content Area — strictly bounded between Header & Footer */}
+        <main ref={scrollRef} className="flex-1 min-h-0 app-scroll px-4 pt-4 pb-6">
           {children}
         </main>
 
-        {/* Optional Sticky Action Slot above Bottom Nav (e.g. Confirm Booking CTA on Tab 1) */}
+        {/* Flex-locked Sticky Confirm CTA — physically above Bottom Nav, never overlaps content */}
         {bottomSlot && (
-          <div className="fixed bottom-[calc(68px+env(safe-area-inset-bottom))] inset-x-0 z-30 pointer-events-none">
-            <div className="max-w-md mx-auto pointer-events-auto px-4 pb-2 pt-2 bg-[#0B0E14]/95 backdrop-blur-md border-t border-[#263042]/70">
-              {bottomSlot}
-            </div>
+          <div className="shrink-0 z-30 px-4 py-2.5 bg-[#0B0E14] border-t border-[#263042]/80">
+            {bottomSlot}
           </div>
         )}
 
-        {/* Fixed 3-Tab Bottom Navigation Bar */}
+        {/* Flex-locked 3-Tab Bottom Navigation Bar — cleanly above iOS Home Indicator */}
         <nav
           aria-label="Primary Navigation"
-          className="fixed bottom-0 inset-x-0 z-40 pointer-events-none"
+          className="shrink-0 z-40 bg-[#141923] border-t border-[#263042] pb-[env(safe-area-inset-bottom)]"
         >
-          <div className="max-w-md mx-auto pointer-events-auto bg-[#141923]/95 backdrop-blur-md border-t border-[#263042] md:border-x pb-[env(safe-area-inset-bottom)]">
-            <div className="grid grid-cols-3 h-[68px]">
-              {NAV_TABS.map((tab) => {
-                const Icon = tab.icon;
-                const isActive = activeTab === tab.id;
-                const showCyanDot = tab.id === 'status' && hasActiveWash;
+          <div className="grid grid-cols-3 h-[68px]">
+            {NAV_TABS.map((tab) => {
+              const Icon = tab.icon;
+              const isActive = activeTab === tab.id;
+              const showCyanDot = tab.id === 'status' && hasActiveWash;
 
-                return (
-                  <button
-                    key={tab.id}
-                    id={`nav-tab-${tab.id}`}
-                    type="button"
-                    onClick={() => onTabChange(tab.id)}
-                    aria-current={isActive ? 'page' : undefined}
-                    className="relative h-full flex flex-col items-center justify-center px-2 transition-colors cursor-pointer"
-                  >
-                    {/* Active top bar in Primary Brand Red (#DC2626) */}
-                    <span
-                      className={`absolute top-0 inset-x-7 h-[3px] rounded-b-full transition-all ${
-                        isActive ? 'bg-[#DC2626] opacity-100' : 'bg-transparent opacity-0'
+              return (
+                <button
+                  key={tab.id}
+                  id={`nav-tab-${tab.id}`}
+                  type="button"
+                  onClick={() => onTabChange(tab.id)}
+                  aria-current={isActive ? 'page' : undefined}
+                  className="relative h-full flex flex-col items-center justify-center px-2 transition-colors cursor-pointer"
+                >
+                  {/* Active top bar in Primary Brand Red (#DC2626) */}
+                  <span
+                    className={`absolute top-0 inset-x-7 h-[3px] rounded-b-full transition-all ${
+                      isActive ? 'bg-[#DC2626] opacity-100' : 'bg-transparent opacity-0'
+                    }`}
+                  />
+
+                  <div className="relative mb-1">
+                    <Icon
+                      className={`w-5 h-5 transition-colors ${
+                        isActive ? 'text-[#DC2626]' : 'text-[#94A3B8]'
                       }`}
                     />
+                    {showCyanDot && (
+                      <span className="absolute -top-0.5 -left-1 flex h-2.5 w-2.5">
+                        <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-[#38BDF8] opacity-75" />
+                        <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-[#38BDF8] ring-2 ring-[#141923]" />
+                      </span>
+                    )}
+                  </div>
 
-                    <div className="relative mb-1">
-                      <Icon
-                        className={`w-5 h-5 transition-colors ${
-                          isActive ? 'text-[#DC2626]' : 'text-[#94A3B8]'
-                        }`}
-                      />
-                      {showCyanDot && (
-                        <span className="absolute -top-0.5 -left-1 flex h-2.5 w-2.5">
-                          <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-[#38BDF8] opacity-75" />
-                          <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-[#38BDF8] ring-2 ring-[#141923]" />
-                        </span>
-                      )}
-                    </div>
-
-                    <BilingualLabel
-                      ar={tab.ar}
-                      en={tab.en}
-                      size="xs"
-                      align="center"
-                      arClassName={isActive ? 'text-[#DC2626]' : 'text-[#E2E8F0]'}
-                      enClassName={isActive ? 'text-[#DC2626]/80' : 'text-[#94A3B8]/70'}
-                    />
-                  </button>
-                );
-              })}
-            </div>
+                  <BilingualLabel
+                    ar={tab.ar}
+                    en={tab.en}
+                    size="xs"
+                    align="center"
+                    arClassName={isActive ? 'text-[#DC2626]' : 'text-[#E2E8F0]'}
+                    enClassName={isActive ? 'text-[#DC2626]/80' : 'text-[#94A3B8]/70'}
+                  />
+                </button>
+              );
+            })}
           </div>
         </nav>
       </div>

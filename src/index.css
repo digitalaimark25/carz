@@ -26,17 +26,26 @@
 
 @layer base {
   html,
-  body {
+  body,
+  #root {
     font-family: "Cairo", system-ui, -apple-system, sans-serif;
     background-color: #0B0E14;
     color: #FFFFFF;
     margin: 0;
     padding: 0;
-    min-height: 100dvh;
+    height: 100%;
     width: 100%;
-    overflow-x: hidden;
-    overscroll-behavior-y: none;
+    overflow: hidden;
+    overscroll-behavior: none;
     -webkit-tap-highlight-color: transparent;
+  }
+
+  /* Native-feeling internal vertical scroll container for iOS Safari & standalone PWA */
+  .app-scroll {
+    overflow-y: auto;
+    overflow-x: hidden;
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior-y: contain;
   }
 
   /* Enforce western numerals cleanly across metrics, prices, and ticket IDs */

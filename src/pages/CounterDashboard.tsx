@@ -143,9 +143,9 @@ export function CounterDashboard() {
   };
 
   return (
-    <div className="min-h-dvh w-full bg-[#0B0E14] text-white flex flex-col overflow-x-hidden">
-      {/* Counter Header: Solid #0B0E14 with iOS status-bar/notch safe-area inset + Logout */}
-      <header className="sticky top-0 z-30 bg-[#0B0E14] border-b border-[#263042] pt-[env(safe-area-inset-top)]">
+    <div className="fixed inset-0 bg-[#0B0E14] text-white flex flex-col overflow-hidden">
+      {/* Counter Header: Flex-locked solid #0B0E14 with iOS status-bar/notch safe-area inset + Logout */}
+      <header className="shrink-0 z-30 bg-[#0B0E14] border-b border-[#263042] pt-[env(safe-area-inset-top)]">
         <div className="max-w-5xl mx-auto px-4 py-3 flex items-center justify-between gap-3">
           <div className="flex items-center gap-3 min-w-0">
             <img
@@ -177,8 +177,9 @@ export function CounterDashboard() {
         </div>
       </header>
 
-      {/* Main Content */}
-      <main className="max-w-5xl w-full mx-auto px-4 pt-4 sm:pt-6 pb-[calc(1.5rem+env(safe-area-inset-bottom))] flex flex-col gap-5 flex-1">
+      {/* Internal Scrollable Main Content */}
+      <main className="flex-1 min-h-0 app-scroll">
+        <div className="max-w-5xl w-full mx-auto px-4 pt-4 sm:pt-6 pb-[calc(1.5rem+env(safe-area-inset-bottom))] flex flex-col gap-5">
         {/* Top Summary Strip (Waiting / Washing Now / Completed Today) */}
         <section
           aria-label="Live Queue Summary"
@@ -522,6 +523,7 @@ export function CounterDashboard() {
             </div>
           )}
         </section>
+        </div>
       </main>
 
       {/* Quick Walk-In Modal */}
