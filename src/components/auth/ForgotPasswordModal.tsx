@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from 'react';
+import { createPortal } from 'react-dom';
 import {
   Eye,
   EyeOff,
@@ -123,16 +124,16 @@ export function ForgotPasswordModal({
     window.open(waUrl, '_blank', 'noopener,noreferrer');
   };
 
-  return (
+  return createPortal(
     <div
       role="dialog"
       aria-modal="true"
       aria-label="Reset Password"
-      className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-end sm:items-center justify-center pt-[env(safe-area-inset-top)] sm:p-4"
+      className="fixed inset-0 z-[100] bg-black/80 backdrop-blur-sm flex items-end sm:items-center justify-center pt-[env(safe-area-inset-top)] sm:p-4"
     >
-      <div className="bg-[#141923] border border-[#263042] rounded-t-3xl sm:rounded-2xl w-full max-w-md p-5 pb-[calc(1.25rem+env(safe-area-inset-bottom))] sm:pb-5 flex flex-col gap-4 max-h-full sm:max-h-[90dvh] overflow-y-auto shadow-2xl">
+      <div className="bg-[#141923] border border-[#263042] rounded-t-3xl sm:rounded-2xl w-full max-w-md max-h-[85dvh] flex flex-col overflow-hidden shadow-2xl">
         {/* Modal Header */}
-        <div className="flex items-center justify-between gap-2">
+        <div className="shrink-0 px-5 pt-4 pb-3 border-b border-[#263042]/70 flex items-center justify-between gap-2">
           <BilingualLabel ar="استعادة كلمة المرور" en="Reset Password" size="md" />
           <button
             type="button"
@@ -143,6 +144,8 @@ export function ForgotPasswordModal({
             <X className="w-5 h-5" />
           </button>
         </div>
+
+        <div className="flex-1 min-h-0 app-scroll px-5 py-4 pb-[calc(1.25rem+env(safe-area-inset-bottom))] sm:pb-5 flex flex-col gap-4">
 
         {/* Primary Self-Service Form */}
         <form onSubmit={handleResetSubmit} className="flex flex-col gap-3.5" noValidate>
@@ -286,7 +289,9 @@ export function ForgotPasswordModal({
             />
           </button>
         </div>
+        </div>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 }

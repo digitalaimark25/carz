@@ -1,4 +1,5 @@
 import { useMemo, useState, type FormEvent } from 'react';
+import { createPortal } from 'react-dom';
 import {
   Car,
   Check,
@@ -502,166 +503,172 @@ export function CounterQueueView({
         </section>
       </div>
 
-      {/* Quick Walk-In Modal */}
-      {walkInOpen && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-label="Quick Walk-In Form"
-          className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-end sm:items-center justify-center pt-[env(safe-area-inset-top)] sm:p-4"
-        >
-          <div className="carz-card rounded-t-3xl sm:rounded-2xl w-full max-w-md p-5 pb-[calc(1.25rem+env(safe-area-inset-bottom))] sm:pb-5 flex flex-col gap-4 max-h-full sm:max-h-[90dvh] overflow-y-auto">
-            <div className="flex items-center justify-between gap-2">
-              <BilingualLabel ar="تسجيل عربية جديدة" en="Quick Walk-In" size="md" />
-              <button
-                type="button"
-                onClick={() => setWalkInOpen(false)}
-                aria-label="Close"
-                className="w-9 h-9 rounded-xl bg-[#0B0E14] border border-[#263042] text-[#94A3B8] hover:text-white flex items-center justify-center cursor-pointer"
-              >
-                <X className="w-5 h-5" />
-              </button>
+      {/* Quick Walk-In Modal (portaled to body with pinned submit footer + scrollable fields) */}
+      {walkInOpen &&
+        createPortal(
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="Quick Walk-In Form"
+            className="fixed inset-0 z-[100] bg-black/80 backdrop-blur-sm flex items-end sm:items-center justify-center pt-[env(safe-area-inset-top)] sm:p-4"
+          >
+            <div className="bg-[#141923] border border-[#263042] rounded-t-3xl sm:rounded-2xl w-full max-w-md max-h-[85dvh] flex flex-col overflow-hidden shadow-2xl">
+              <div className="shrink-0 px-5 pt-4 pb-3 border-b border-[#263042]/70 flex items-center justify-between gap-2">
+                <BilingualLabel ar="تسجيل عربية جديدة" en="Quick Walk-In" size="md" />
+                <button
+                  type="button"
+                  onClick={() => setWalkInOpen(false)}
+                  aria-label="Close"
+                  className="w-9 h-9 rounded-xl bg-[#0B0E14] border border-[#263042] text-[#94A3B8] hover:text-white flex items-center justify-center cursor-pointer"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
+
+              <form onSubmit={handleWalkInSubmit} className="flex-1 min-h-0 flex flex-col overflow-hidden">
+                <div className="flex-1 min-h-0 app-scroll px-5 py-4 flex flex-col gap-4">
+                  <div className="flex flex-col gap-1.5">
+                    <label htmlFor="walkin-car">
+                      <BilingualLabel
+                        ar="نوع ولون العربية *"
+                        en="Car Brand & Color (Required)"
+                        size="sm"
+                        arClassName="text-[#38BDF8]"
+                      />
+                    </label>
+                    <div className="relative">
+                      <Car className="w-5 h-5 text-[#38BDF8] absolute top-1/2 -translate-y-1/2 right-3.5 pointer-events-none" />
+                      <input
+                        id="walkin-car"
+                        type="text"
+                        required
+                        autoFocus
+                        value={walkInCar}
+                        onChange={(e) => setWalkInCar(e.target.value)}
+                        placeholder="مثال: كيا سيراتو أبيض"
+                        className="carz-input w-full rounded-xl py-3.5 pr-11 pl-3.5 text-[16px] font-extrabold border-[#38BDF8]/50"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div className="flex flex-col gap-1.5">
+                      <label htmlFor="walkin-name">
+                        <BilingualLabel ar="الاسم (اختياري)" en="Customer Name" size="xs" />
+                      </label>
+                      <input
+                        id="walkin-name"
+                        type="text"
+                        value={walkInName}
+                        onChange={(e) => setWalkInName(e.target.value)}
+                        placeholder="عميل مباشر"
+                        className="carz-input w-full rounded-xl px-3.5 py-2.5 text-[16px] font-medium"
+                      />
+                    </div>
+
+                    <div className="flex flex-col gap-1.5">
+                      <label htmlFor="walkin-phone">
+                        <BilingualLabel ar="رقم الموبايل" en="Phone Number" size="xs" />
+                      </label>
+                      <input
+                        id="walkin-phone"
+                        type="tel"
+                        inputMode="tel"
+                        dir="ltr"
+                        value={walkInPhone}
+                        onChange={(e) => setWalkInPhone(e.target.value)}
+                        placeholder="010 1234 5678"
+                        className="carz-input ltr-num w-full rounded-xl px-3.5 py-2.5 text-[16px] font-semibold text-left"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="flex flex-col gap-2">
+                    <BilingualLabel ar="الغسلة الأساسية" en="Main Service" size="sm" />
+                    <div className="flex flex-col gap-2">
+                      {mainServices.map((svc) => {
+                        const selected = selectedWalkInMain?.id === svc.id;
+                        return (
+                          <button
+                            key={svc.id}
+                            type="button"
+                            onClick={() => setWalkInMainId(svc.id)}
+                            className={`w-full rounded-xl px-3.5 py-2.5 border flex items-center justify-between gap-2 transition-colors cursor-pointer ${
+                              selected
+                                ? 'bg-[#192130] border-[#DC2626]'
+                                : 'bg-[#0B0E14] border-[#263042] hover:border-[#36455E]'
+                            }`}
+                          >
+                            <BilingualLabel ar={svc.name_ar} en={svc.name_en} size="xs" />
+                            <span className="ltr-num text-[14px] font-extrabold text-white shrink-0">
+                              {svc.price_egp} EGP
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  <div className="flex flex-col gap-2">
+                    <BilingualLabel ar="إضافات اختيارية" en="Add-ons" size="sm" />
+                    <div className="flex flex-wrap gap-2">
+                      {addonServices.map((addon) => {
+                        const active = walkInAddonIds.includes(addon.id);
+                        return (
+                          <button
+                            key={addon.id}
+                            type="button"
+                            onClick={() =>
+                              setWalkInAddonIds((prev) =>
+                                prev.includes(addon.id)
+                                  ? prev.filter((id) => id !== addon.id)
+                                  : [...prev, addon.id]
+                              )
+                            }
+                            className={`rounded-xl px-3 py-2 border flex items-center gap-2 transition-all cursor-pointer ${
+                              active
+                                ? 'bg-[#38BDF8]/18 border-[#38BDF8] text-[#38BDF8]'
+                                : 'bg-[#0B0E14] border-[#263042] text-[#CBD5E1]'
+                            }`}
+                          >
+                            <span className="text-[13px] font-bold">{addon.name_ar}</span>
+                            <span className="ltr-num text-[11px] font-extrabold opacity-85">
+                              +{addon.price_egp}
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                </div>
+
+                <div className="shrink-0 px-5 pt-3 pb-[calc(1rem+env(safe-area-inset-bottom))] sm:pb-4 border-t border-[#263042]/70 bg-[#141923]">
+                  <button
+                    id="walkin-submit-btn"
+                    type="submit"
+                    disabled={walkInSubmitting || !walkInCar.trim()}
+                    className="carz-btn-primary w-full rounded-xl py-3.5 px-4 flex items-center justify-center gap-2 cursor-pointer"
+                  >
+                    {walkInSubmitting ? (
+                      <Loader2 className="w-5 h-5 animate-spin text-white" />
+                    ) : (
+                      <Plus className="w-5 h-5 text-white" />
+                    )}
+                    <span className="inline-flex flex-col items-center">
+                      <span className="text-[15px] font-extrabold text-white leading-snug">
+                        إضافة للطابور • <span className="ltr-num">{walkInTotal} EGP</span>
+                      </span>
+                      <span dir="ltr" className="text-[11px] font-medium text-white/80 leading-tight">
+                        Add Walk-In to Queue
+                      </span>
+                    </span>
+                  </button>
+                </div>
+              </form>
             </div>
-
-            <form onSubmit={handleWalkInSubmit} className="flex flex-col gap-4">
-              <div className="flex flex-col gap-1.5">
-                <label htmlFor="walkin-car">
-                  <BilingualLabel
-                    ar="نوع ولون العربية *"
-                    en="Car Brand & Color (Required)"
-                    size="sm"
-                    arClassName="text-[#38BDF8]"
-                  />
-                </label>
-                <div className="relative">
-                  <Car className="w-5 h-5 text-[#38BDF8] absolute top-1/2 -translate-y-1/2 right-3.5 pointer-events-none" />
-                  <input
-                    id="walkin-car"
-                    type="text"
-                    required
-                    autoFocus
-                    value={walkInCar}
-                    onChange={(e) => setWalkInCar(e.target.value)}
-                    placeholder="مثال: كيا سيراتو أبيض"
-                    className="carz-input w-full rounded-xl py-3.5 pr-11 pl-3.5 text-[16px] font-extrabold border-[#38BDF8]/50"
-                  />
-                </div>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div className="flex flex-col gap-1.5">
-                  <label htmlFor="walkin-name">
-                    <BilingualLabel ar="الاسم (اختياري)" en="Customer Name" size="xs" />
-                  </label>
-                  <input
-                    id="walkin-name"
-                    type="text"
-                    value={walkInName}
-                    onChange={(e) => setWalkInName(e.target.value)}
-                    placeholder="عميل مباشر"
-                    className="carz-input w-full rounded-xl px-3.5 py-2.5 text-[16px] font-medium"
-                  />
-                </div>
-
-                <div className="flex flex-col gap-1.5">
-                  <label htmlFor="walkin-phone">
-                    <BilingualLabel ar="رقم الموبايل" en="Phone Number" size="xs" />
-                  </label>
-                  <input
-                    id="walkin-phone"
-                    type="tel"
-                    inputMode="tel"
-                    dir="ltr"
-                    value={walkInPhone}
-                    onChange={(e) => setWalkInPhone(e.target.value)}
-                    placeholder="010 1234 5678"
-                    className="carz-input ltr-num w-full rounded-xl px-3.5 py-2.5 text-[16px] font-semibold text-left"
-                  />
-                </div>
-              </div>
-
-              <div className="flex flex-col gap-2">
-                <BilingualLabel ar="الغسلة الأساسية" en="Main Service" size="sm" />
-                <div className="flex flex-col gap-2">
-                  {mainServices.map((svc) => {
-                    const selected = selectedWalkInMain?.id === svc.id;
-                    return (
-                      <button
-                        key={svc.id}
-                        type="button"
-                        onClick={() => setWalkInMainId(svc.id)}
-                        className={`w-full rounded-xl px-3.5 py-2.5 border flex items-center justify-between gap-2 transition-colors cursor-pointer ${
-                          selected
-                            ? 'bg-[#192130] border-[#DC2626]'
-                            : 'bg-[#0B0E14] border-[#263042] hover:border-[#36455E]'
-                        }`}
-                      >
-                        <BilingualLabel ar={svc.name_ar} en={svc.name_en} size="xs" />
-                        <span className="ltr-num text-[14px] font-extrabold text-white shrink-0">
-                          {svc.price_egp} EGP
-                        </span>
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-
-              <div className="flex flex-col gap-2">
-                <BilingualLabel ar="إضافات اختيارية" en="Add-ons" size="sm" />
-                <div className="flex flex-wrap gap-2">
-                  {addonServices.map((addon) => {
-                    const active = walkInAddonIds.includes(addon.id);
-                    return (
-                      <button
-                        key={addon.id}
-                        type="button"
-                        onClick={() =>
-                          setWalkInAddonIds((prev) =>
-                            prev.includes(addon.id)
-                              ? prev.filter((id) => id !== addon.id)
-                              : [...prev, addon.id]
-                          )
-                        }
-                        className={`rounded-xl px-3 py-2 border flex items-center gap-2 transition-all cursor-pointer ${
-                          active
-                            ? 'bg-[#38BDF8]/18 border-[#38BDF8] text-[#38BDF8]'
-                            : 'bg-[#0B0E14] border-[#263042] text-[#CBD5E1]'
-                        }`}
-                      >
-                        <span className="text-[13px] font-bold">{addon.name_ar}</span>
-                        <span className="ltr-num text-[11px] font-extrabold opacity-85">
-                          +{addon.price_egp}
-                        </span>
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-
-              <button
-                id="walkin-submit-btn"
-                type="submit"
-                disabled={walkInSubmitting || !walkInCar.trim()}
-                className="carz-btn-primary w-full rounded-xl py-3.5 px-4 mt-1 flex items-center justify-center gap-2 cursor-pointer"
-              >
-                {walkInSubmitting ? (
-                  <Loader2 className="w-5 h-5 animate-spin text-white" />
-                ) : (
-                  <Plus className="w-5 h-5 text-white" />
-                )}
-                <span className="inline-flex flex-col items-center">
-                  <span className="text-[15px] font-extrabold text-white leading-snug">
-                    إضافة للطابور • <span className="ltr-num">{walkInTotal} EGP</span>
-                  </span>
-                  <span dir="ltr" className="text-[11px] font-medium text-white/80 leading-tight">
-                    Add Walk-In to Queue
-                  </span>
-                </span>
-              </button>
-            </form>
-          </div>
-        </div>
-      )}
+          </div>,
+          document.body
+        )}
     </>
   );
 }
