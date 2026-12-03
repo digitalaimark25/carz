@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import { BilingualLabel } from '../BilingualLabel';
 import { db } from '../../lib/firebase';
+import { sanitizePhone } from '../../lib/phoneAuth';
 import { CARZ_STORE } from '../../lib/storeInfo';
 import type { Booking, UserProfile } from '../../types';
 
@@ -57,13 +58,14 @@ export function LoyaltyTab({
   };
 
   const handleSaveCar = async () => {
-    if (!profile?.uid) return;
+    const userDocId = sanitizePhone(profile?.phone ?? '');
+    if (!userDocId) return;
     const trimmed = carDraft.trim();
     if (!trimmed) return;
 
     setSavingCar(true);
     try {
-      await updateDoc(doc(db, 'users', profile.uid), {
+      await updateDoc(doc(db, 'users', userDocId), {
         car_info: trimmed,
       });
       setEditingCar(false);

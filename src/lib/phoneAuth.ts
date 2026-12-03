@@ -31,6 +31,16 @@ export function phoneToAuthEmail(raw: string): string {
 }
 
 /**
+ * Extracts the sanitized phone number (Firestore `users` doc ID) from a Firebase Auth email.
+ * Example: "01012345678@carz.app" -> "01012345678"
+ */
+export function authEmailToPhone(email: string | null | undefined): string {
+  if (!email) return '';
+  const beforeAt = email.split('@')[0] ?? '';
+  return sanitizePhone(beforeAt);
+}
+
+/**
  * Formats an 11-digit Egyptian mobile number for clean LTR display (e.g., 010 40015114 / 010 1234 5678).
  */
 export function formatPhoneDisplay(phone: string): string {

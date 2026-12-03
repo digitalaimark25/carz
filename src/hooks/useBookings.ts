@@ -15,6 +15,7 @@ import {
   type DocumentData,
 } from 'firebase/firestore';
 import { db } from '../lib/firebase';
+import { sanitizePhone } from '../lib/phoneAuth';
 import { CARZ_STORE, getLocalDateKey } from '../lib/storeInfo';
 import type { Booking, BookingAddonSnapshot, BookingStatus, WashService } from '../types';
 
@@ -180,7 +181,8 @@ export async function updateBookingStatus(
 }
 
 /**
- * Atomically marks a booking as 'completed' AND updates the customer's loyalty doc (`users/{user_id}`):
+ * Atomically marks a booking as 'completed' AND updates the customer's loyalty doc (`users/{customer_phone}`):
+ * - Runs when both `booking.user_id` and `booking.customer_phone` are present.
  * - If `used_free_wash` is true: decrements `free_washes` by 1 (min 0).
  * - Otherwise: increments `stamps` by 1 (if `stamps + 1 >= 5`, resets `stamps` to 0 and increments `free_washes` by 1).
  */
@@ -197,10 +199,11 @@ export async function completeBookingTransaction(booking: Booking): Promise<void
     }
 
     const userId = currentData.user_id ? String(currentData.user_id) : null;
+    const customerPhone = sanitizePhone(String(currentData.customer_phone ?? ''));
     const usedFreeWash = Boolean(currentData.used_free_wash);
 
     // Read user doc BEFORE any writes (Firestore transaction requirement)
-    const userRef = userId ? doc(db, 'users', userId) : null;
+    const userRef = userId && customerPhone ? doc(db, 'users', customerPhone) : null;
     const userSnap = userRef ? await tx.get(userRef) : null;
 
     // Write 1: mark booking completed
