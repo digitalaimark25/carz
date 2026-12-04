@@ -95,6 +95,18 @@ export interface InventoryItem {
   updatedAt?: Timestamp | null;
 }
 
+export type EquipmentMaintenanceStatus = 'overdue' | 'due_soon' | 'scheduled';
+
+export interface EquipmentMaintenanceItem {
+  id: string;
+  equipmentName: string;
+  serviceType: string;
+  serviceDate: string; // YYYY-MM-DD
+  nextServiceDate: string; // YYYY-MM-DD
+  createdAt?: Timestamp | null;
+  updatedAt?: Timestamp | null;
+}
+
 export interface BilingualMessage {
   ar: string;
   en: string;
