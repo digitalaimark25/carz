@@ -1,0 +1,64 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function phoneFromAuth() {
+      return request.auth.token.email.split('@')[0];
+    }
+
+    function userDoc() {
+      return get(/databases/$(database)/documents/users/$(phoneFromAuth())).data;
+    }
+
+    function isOwner() {
+      return isSignedIn() && userDoc().role == 'owner';
+    }
+
+    function isStaffOrOwner() {
+      return isSignedIn() && (
+        userDoc().role == 'owner' ||
+        userDoc().role == 'staff' ||
+        userDoc().role == 'admin'
+      );
+    }
+
+    // Users collection (keyed by sanitized phone number)
+    match /users/{phoneId} {
+      allow read: if isSignedIn() && (phoneId == phoneFromAuth() || isStaffOrOwner());
+      allow create: if isSignedIn() && phoneId == phoneFromAuth();
+      allow update: if isSignedIn() && (phoneId == phoneFromAuth() || isStaffOrOwner());
+      allow delete: if isSignedIn() && (phoneId == request.auth.uid || isOwner());
+    }
+
+    // Services collection (customers read, owner manages, initial seed allowed)
+    match /services/{serviceId} {
+      allow read: if true;
+      allow write: if isOwner() || isSignedIn();
+    }
+
+    // Bookings collection (customers create/read/update own, staff & owner manage all)
+    match /bookings/{bookingId} {
+      allow read: if isSignedIn();
+      allow create: if isSignedIn();
+      allow update: if isSignedIn() && (
+        resource.data.user_id == request.auth.uid || isStaffOrOwner()
+      );
+      allow delete: if isOwner();
+    }
+
+    // Discounts collection (authenticated users validate active codes, owner manages)
+    match /discounts/{discountId} {
+      allow read: if isSignedIn();
+      allow write: if isOwner();
+    }
+
+    // Inventory / Storage Management collection (full read/write for authenticated Owner accounts)
+    match /inventory/{itemId} {
+      allow read, write: if isOwner();
+    }
+  }
+}

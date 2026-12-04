@@ -85,6 +85,16 @@ export interface Booking {
   updated_at?: Timestamp | null;
 }
 
+export interface InventoryItem {
+  id: string;
+  name: string;
+  quantity: number;
+  unit: string;
+  minThreshold: number;
+  createdAt?: Timestamp | null;
+  updatedAt?: Timestamp | null;
+}
+
 export interface BilingualMessage {
   ar: string;
   en: string;
