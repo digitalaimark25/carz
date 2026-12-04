@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { CustomerShell, type CustomerTab } from '../components/CustomerShell';
 import { LoyaltyTab } from '../components/customer/LoyaltyTab';
 import { ConfirmBookingBar, ReserveTab } from '../components/customer/ReserveTab';
@@ -21,6 +21,7 @@ import {
   buildBookingDays,
   CARZ_HOURLY_SLOTS,
   CARZ_STORE,
+  isBookingImminentOrActive,
   WALK_IN_SLOT,
 } from '../lib/storeInfo';
 import type { BilingualMessage, Discount } from '../types';
@@ -33,6 +34,7 @@ export function CustomerApp() {
     loading: servicesLoading,
   } = useServices();
   const {
+    bookings,
     activeBooking,
     completedBookings,
     loading: bookingsLoading,
@@ -43,6 +45,25 @@ export function CustomerApp() {
   const slotCounts = useSlotAvailability(dateKeys, Boolean(user));
 
   const [activeTab, setActiveTab] = useState<CustomerTab>('book');
+  const hasAutoRouted = useRef(false);
+
+  useEffect(() => {
+    if (!user || bookingsLoading || hasAutoRouted.current) return;
+    hasAutoRouted.current = true;
+
+    const nowMs = Date.now();
+    const shouldOpenStatus = bookings.some((b) => isBookingImminentOrActive(b, nowMs));
+    if (!shouldOpenStatus) return;
+
+    let cancelled = false;
+    queueMicrotask(() => {
+      if (!cancelled) setActiveTab('status');
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [user, bookingsLoading, bookings]);
+
   const [selectedMainId, setSelectedMainId] = useState<string>('');
   const [selectedAddonIds, setSelectedAddonIds] = useState<string[]>([]);
   const [selectedDate, setSelectedDate] = useState<string>(() => bookingDays[0].dateKey);

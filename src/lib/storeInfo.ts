@@ -205,3 +205,51 @@ export function getGuestCancellationState(
   return { canCancel: false, reason: 'too_late' };
 }
 
+const IMMINENT_BEFORE_MS = 60 * 60 * 1000; // 60 minutes before slot
+const IMMINENT_AFTER_MS = 30 * 60 * 1000; // 30 minutes after slot start
+
+/**
+ * Returns true if a non-cancelled booking is either:
+ * 1. Actively washing / ready for pickup (or unpaid right after finishing), OR
+ * 2. Waiting as a Walk-in Now, OR
+ * 3. Scheduled within [now - 30 mins, now + 60 mins].
+ */
+export function isBookingImminentOrActive(
+  booking: {
+    status: string;
+    slot_date?: string;
+    slot_time?: string;
+    paymentStatus?: string;
+  },
+  nowMs = Date.now()
+): boolean {
+  const status = booking.status;
+  if (status === 'cancelled' || status === 'completed') return false;
+
+  // Active wash or ready for pickup (awaiting payment/pickup)
+  if (
+    status === 'washing' ||
+    status === 'in_progress' ||
+    status === 'ready' ||
+    status === 'ready_for_pickup'
+  ) {
+    return true;
+  }
+
+  // Upcoming / waiting booking
+  if (status === 'waiting' || status === 'pending' || status === 'confirmed') {
+    if (!booking.slot_time || booking.slot_time === WALK_IN_SLOT.value) {
+      return true;
+    }
+
+    const slotStart = parseBookingSlotStart(booking.slot_date, booking.slot_time);
+    if (!slotStart) return false;
+
+    const diffMs = slotStart.getTime() - nowMs;
+    return diffMs >= -IMMINENT_AFTER_MS && diffMs <= IMMINENT_BEFORE_MS;
+  }
+
+  return false;
+}
+
+
