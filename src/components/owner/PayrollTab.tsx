@@ -46,7 +46,7 @@ interface PayrollTabProps {
     totalNetRemaining: number;
   };
   loading: boolean;
-  onBack: () => void;
+  onBack?: () => void;
 }
 
 export function PayrollTab({ records, summary, loading, onBack }: PayrollTabProps) {
@@ -194,14 +194,16 @@ export function PayrollTab({ records, summary, loading, onBack }: PayrollTabProp
       {/* Header + Back + Add Staff Member CTA */}
       <div className="flex items-center justify-between gap-3 flex-wrap">
         <div className="flex items-center gap-2.5">
-          <button
-            type="button"
-            onClick={onBack}
-            aria-label="Back to Queue"
-            className="w-9 h-9 rounded-xl bg-[#141923] border border-[#263042] hover:border-[#38BDF8]/60 text-[#94A3B8] hover:text-white flex items-center justify-center shrink-0 cursor-pointer"
-          >
-            <ArrowRight className="w-4 h-4" />
-          </button>
+          {onBack && (
+            <button
+              type="button"
+              onClick={onBack}
+              aria-label="Back to Queue"
+              className="w-9 h-9 rounded-xl bg-[#141923] border border-[#263042] hover:border-[#38BDF8]/60 text-[#94A3B8] hover:text-white flex items-center justify-center shrink-0 cursor-pointer"
+            >
+              <ArrowRight className="w-4 h-4" />
+            </button>
+          )}
           <BilingualLabel ar="الرواتب والسلف" en="Staff Payroll & Advances" size="lg" />
         </div>
 

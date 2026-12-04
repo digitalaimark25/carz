@@ -34,7 +34,7 @@ interface MaintenanceTabProps {
   dueCount: number;
   todayKey: string;
   loading: boolean;
-  onBack: () => void;
+  onBack?: () => void;
 }
 
 const STATUS_PILL: Record<
@@ -184,14 +184,16 @@ export function MaintenanceTab({
       {/* Header + Back + Add Equipment CTA */}
       <div className="flex items-center justify-between gap-3 flex-wrap">
         <div className="flex items-center gap-2.5">
-          <button
-            type="button"
-            onClick={onBack}
-            aria-label="Back to Queue"
-            className="w-9 h-9 rounded-xl bg-[#141923] border border-[#263042] hover:border-[#38BDF8]/60 text-[#94A3B8] hover:text-white flex items-center justify-center shrink-0 cursor-pointer"
-          >
-            <ArrowRight className="w-4 h-4" />
-          </button>
+          {onBack && (
+            <button
+              type="button"
+              onClick={onBack}
+              aria-label="Back to Queue"
+              className="w-9 h-9 rounded-xl bg-[#141923] border border-[#263042] hover:border-[#38BDF8]/60 text-[#94A3B8] hover:text-white flex items-center justify-center shrink-0 cursor-pointer"
+            >
+              <ArrowRight className="w-4 h-4" />
+            </button>
+          )}
           <BilingualLabel ar="صيانة المعدات" en="Equipment Maintenance" size="lg" />
           {dueCount > 0 && (
             <span className="inline-flex items-center gap-1 rounded-full bg-[#DC2626]/20 border border-[#DC2626]/55 px-2.5 py-1 text-[11px] font-extrabold text-red-300">

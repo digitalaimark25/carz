@@ -4,7 +4,6 @@ import {
   Banknote,
   BarChart3,
   Car,
-  ChevronLeft,
   LogOut,
   Package,
   SlidersHorizontal,
@@ -35,14 +34,14 @@ import { useServices } from '../hooks/useServices';
 type OwnerTab =
   | 'queue'
   | 'reports'
-  | 'services'
-  | 'discounts'
   | 'storage'
   | 'maintenance'
-  | 'payroll';
+  | 'payroll'
+  | 'services'
+  | 'discounts';
 
 const OWNER_TABS: Array<{
-  id: Exclude<OwnerTab, 'maintenance' | 'payroll'>;
+  id: OwnerTab;
   ar: string;
   en: string;
   icon: typeof Car;
@@ -50,6 +49,8 @@ const OWNER_TABS: Array<{
   { id: 'queue', ar: 'الطابور', en: 'Queue', icon: Car },
   { id: 'reports', ar: 'التقارير', en: 'Reports', icon: BarChart3 },
   { id: 'storage', ar: 'المخزون', en: 'Storage', icon: Package },
+  { id: 'maintenance', ar: 'الصيانة', en: 'Maint.', icon: Wrench },
+  { id: 'payroll', ar: 'الرواتب', en: 'Payroll', icon: Banknote },
   { id: 'services', ar: 'الخدمات', en: 'Services', icon: SlidersHorizontal },
   { id: 'discounts', ar: 'الخصومات', en: 'Discounts', icon: Tag },
 ];
@@ -80,7 +81,6 @@ export function OwnerDashboard() {
   const { discounts, loading: discountsLoading } = useDiscounts(true);
   const {
     items: inventoryItems,
-    totalCount: inventoryTotal,
     lowStockCount,
     loading: inventoryLoading,
   } = useInventory(true);
@@ -88,7 +88,6 @@ export function OwnerDashboard() {
   const {
     items: equipmentItems,
     dueOrOverdueItems,
-    totalCount: equipmentTotal,
     dueCount: maintenanceDueCount,
     todayKey,
     loading: equipmentLoading,
@@ -232,120 +231,6 @@ export function OwnerDashboard() {
             <>
               <PaymentVerificationSection bookings={bookings} />
 
-              {/* Operations Tiles: Storage Management, Equipment Maintenance & Payroll */}
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                {/* Storage Management Tile */}
-                <button
-                  id="owner-storage-tile"
-                  type="button"
-                  onClick={() => setActiveTab('storage')}
-                  className={`w-full rounded-2xl p-4 border text-start flex items-center justify-between gap-3 transition-all cursor-pointer ${
-                    lowStockCount > 0
-                      ? 'bg-[#1A1318] border-[#DC2626]/50 hover:border-[#DC2626]'
-                      : 'carz-card hover:border-[#38BDF8]/50'
-                  }`}
-                >
-                  <div className="flex items-center gap-3 min-w-0">
-                    <div
-                      className={`w-11 h-11 rounded-xl border flex items-center justify-center shrink-0 ${
-                        lowStockCount > 0
-                          ? 'bg-[#DC2626]/15 border-[#DC2626]/45 text-[#DC2626]'
-                          : 'bg-[#38BDF8]/15 border-[#38BDF8]/35 text-[#38BDF8]'
-                      }`}
-                    >
-                      <Package className="w-5 h-5" />
-                    </div>
-                    <div className="flex flex-col min-w-0">
-                      <BilingualLabel ar="إدارة المخزون" en="Storage Management" size="sm" />
-                      <span className="text-[11.5px] font-semibold text-[#94A3B8] mt-0.5 truncate">
-                        <span className="ltr-num font-extrabold text-white">{inventoryTotal}</span>{' '}
-                        خامات مسجلة
-                      </span>
-                    </div>
-                  </div>
-
-                  <div className="flex items-center gap-1.5 shrink-0">
-                    {lowStockCount > 0 && (
-                      <span className="inline-flex items-center gap-1 rounded-full bg-[#DC2626]/20 border border-[#DC2626]/55 px-2 py-0.5 text-[11px] font-extrabold text-red-300">
-                        <AlertTriangle className="w-3 h-3 text-[#DC2626]" />
-                        <span className="ltr-num">{lowStockCount}</span>
-                      </span>
-                    )}
-                    <ChevronLeft className="w-4 h-4 text-[#94A3B8]" />
-                  </div>
-                </button>
-
-                {/* Equipment Maintenance Tile */}
-                <button
-                  id="owner-maintenance-tile"
-                  type="button"
-                  onClick={() => setActiveTab('maintenance')}
-                  className={`w-full rounded-2xl p-4 border text-start flex items-center justify-between gap-3 transition-all cursor-pointer ${
-                    maintenanceDueCount > 0
-                      ? 'bg-[#1D1A12] border-amber-400/55 hover:border-amber-400'
-                      : 'carz-card hover:border-[#38BDF8]/50'
-                  }`}
-                >
-                  <div className="flex items-center gap-3 min-w-0">
-                    <div
-                      className={`w-11 h-11 rounded-xl border flex items-center justify-center shrink-0 ${
-                        maintenanceDueCount > 0
-                          ? 'bg-amber-500/20 border-amber-400/45 text-amber-300'
-                          : 'bg-[#38BDF8]/15 border-[#38BDF8]/35 text-[#38BDF8]'
-                      }`}
-                    >
-                      <Wrench className="w-5 h-5" />
-                    </div>
-                    <div className="flex flex-col min-w-0">
-                      <BilingualLabel
-                        ar="صيانة المعدات"
-                        en="Equipment Maintenance"
-                        size="sm"
-                      />
-                      <span className="text-[11.5px] font-semibold text-[#94A3B8] mt-0.5 truncate">
-                        <span className="ltr-num font-extrabold text-white">
-                          {equipmentTotal}
-                        </span>{' '}
-                        معدات مسجلة
-                      </span>
-                    </div>
-                  </div>
-
-                  <div className="flex items-center gap-1.5 shrink-0">
-                    {maintenanceDueCount > 0 && (
-                      <span className="inline-flex items-center gap-1 rounded-full bg-amber-500/20 border border-amber-400/55 px-2 py-0.5 text-[11px] font-extrabold text-amber-300">
-                        <AlertTriangle className="w-3 h-3 text-amber-400" />
-                        <span className="ltr-num">{maintenanceDueCount}</span>
-                      </span>
-                    )}
-                    <ChevronLeft className="w-4 h-4 text-[#94A3B8]" />
-                  </div>
-                </button>
-
-                {/* Payroll Tile */}
-                <button
-                  id="owner-payroll-tile"
-                  type="button"
-                  onClick={() => setActiveTab('payroll')}
-                  className="w-full rounded-2xl p-4 carz-card hover:border-[#10B981]/55 text-start flex items-center justify-between gap-3 transition-all cursor-pointer"
-                >
-                  <div className="flex items-center gap-3 min-w-0">
-                    <div className="w-11 h-11 rounded-xl bg-[#10B981]/15 border border-[#10B981]/40 text-[#10B981] flex items-center justify-center shrink-0">
-                      <Banknote className="w-5 h-5" />
-                    </div>
-                    <div className="flex flex-col min-w-0">
-                      <BilingualLabel ar="الرواتب والسلف" en="Payroll" size="sm" />
-                      <span className="ltr-num text-[12px] font-extrabold text-[#10B981] mt-0.5 truncate">
-                        {payrollSummary.totalNetRemaining.toLocaleString('en-US')} EGP{' '}
-                        <span className="text-[#94A3B8] font-semibold">due</span>
-                      </span>
-                    </div>
-                  </div>
-
-                  <ChevronLeft className="w-4 h-4 text-[#94A3B8] shrink-0" />
-                </button>
-              </div>
-
               <CounterQueueView
                 activeQueue={activeQueue}
                 waitingCount={waitingCount}
@@ -379,7 +264,6 @@ export function OwnerDashboard() {
               dueCount={maintenanceDueCount}
               todayKey={todayKey}
               loading={equipmentLoading}
-              onBack={() => setActiveTab('queue')}
             />
           )}
 
@@ -388,7 +272,6 @@ export function OwnerDashboard() {
               records={payrollRecords}
               summary={payrollSummary}
               loading={payrollLoading}
-              onBack={() => setActiveTab('queue')}
             />
           )}
 
@@ -411,7 +294,7 @@ export function OwnerDashboard() {
         aria-label="Owner Navigation"
         className="shrink-0 z-40 bg-[#141923] border-t border-[#263042] pb-[env(safe-area-inset-bottom)]"
       >
-        <div className="max-w-5xl mx-auto grid grid-cols-5 h-[68px]">
+        <div className="max-w-5xl mx-auto flex items-stretch overflow-x-auto no-scrollbar slot-scroll-strip h-[68px]">
           {OWNER_TABS.map((tab) => {
             const Icon = tab.icon;
             const isActive = activeTab === tab.id;
@@ -424,10 +307,10 @@ export function OwnerDashboard() {
                 type="button"
                 onClick={() => setActiveTab(tab.id)}
                 aria-current={isActive ? 'page' : undefined}
-                className="relative h-full flex flex-col items-center justify-center px-1 transition-colors cursor-pointer"
+                className="relative flex-1 min-w-[74px] shrink-0 h-full flex flex-col items-center justify-center px-1.5 transition-colors cursor-pointer"
               >
                 <span
-                  className={`absolute top-0 inset-x-3 sm:inset-x-6 h-[3px] rounded-b-full transition-all ${
+                  className={`absolute top-0 inset-x-3 h-[3px] rounded-b-full transition-all ${
                     isActive ? 'bg-[#DC2626] opacity-100' : 'bg-transparent opacity-0'
                   }`}
                 />
@@ -449,6 +332,11 @@ export function OwnerDashboard() {
                   {tab.id === 'storage' && lowStockCount > 0 && (
                     <span className="ltr-num absolute -top-1.5 -left-2.5 min-w-[16px] h-4 px-1 rounded-full bg-amber-500 text-[#0B0E14] text-[10px] font-black flex items-center justify-center ring-2 ring-[#141923]">
                       {lowStockCount}
+                    </span>
+                  )}
+                  {tab.id === 'maintenance' && maintenanceDueCount > 0 && (
+                    <span className="ltr-num absolute -top-1.5 -left-2.5 min-w-[16px] h-4 px-1 rounded-full bg-amber-500 text-[#0B0E14] text-[10px] font-black flex items-center justify-center ring-2 ring-[#141923]">
+                      {maintenanceDueCount}
                     </span>
                   )}
                 </div>
