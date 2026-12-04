@@ -65,5 +65,10 @@ service cloud.firestore {
     match /equipment_maintenance/{itemId} {
       allow read, write: if isOwner();
     }
+
+    // Payroll collection (full read/write for authenticated Owner accounts)
+    match /payroll/{docId} {
+      allow read, write: if isOwner();
+    }
   }
 }

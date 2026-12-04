@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import {
   AlertTriangle,
+  Banknote,
   BarChart3,
   Car,
   ChevronLeft,
@@ -16,6 +17,7 @@ import { CounterQueueView } from '../components/counter/CounterQueueView';
 import { DiscountsTab } from '../components/owner/DiscountsTab';
 import { MaintenanceTab } from '../components/owner/MaintenanceTab';
 import { PaymentVerificationSection } from '../components/owner/PaymentVerificationSection';
+import { PayrollTab } from '../components/owner/PayrollTab';
 import { ReportsTab } from '../components/owner/ReportsTab';
 import { ServicesTab } from '../components/owner/ServicesTab';
 import { StorageTab } from '../components/owner/StorageTab';
@@ -27,6 +29,7 @@ import {
   useEquipmentMaintenance,
 } from '../hooks/useEquipmentMaintenance';
 import { useInventory } from '../hooks/useInventory';
+import { usePayroll } from '../hooks/usePayroll';
 import { useServices } from '../hooks/useServices';
 
 type OwnerTab =
@@ -35,10 +38,11 @@ type OwnerTab =
   | 'services'
   | 'discounts'
   | 'storage'
-  | 'maintenance';
+  | 'maintenance'
+  | 'payroll';
 
 const OWNER_TABS: Array<{
-  id: Exclude<OwnerTab, 'maintenance'>;
+  id: Exclude<OwnerTab, 'maintenance' | 'payroll'>;
   ar: string;
   en: string;
   icon: typeof Car;
@@ -89,6 +93,12 @@ export function OwnerDashboard() {
     todayKey,
     loading: equipmentLoading,
   } = useEquipmentMaintenance(true);
+
+  const {
+    records: payrollRecords,
+    summary: payrollSummary,
+    loading: payrollLoading,
+  } = usePayroll(true);
 
   const pendingPaymentsCount = bookings.filter(
     (b) => b.paymentStatus === 'pending_verification'
@@ -222,8 +232,8 @@ export function OwnerDashboard() {
             <>
               <PaymentVerificationSection bookings={bookings} />
 
-              {/* Operations Tiles: Storage Management & Equipment Maintenance */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              {/* Operations Tiles: Storage Management, Equipment Maintenance & Payroll */}
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 {/* Storage Management Tile */}
                 <button
                   id="owner-storage-tile"
@@ -311,6 +321,29 @@ export function OwnerDashboard() {
                     <ChevronLeft className="w-4 h-4 text-[#94A3B8]" />
                   </div>
                 </button>
+
+                {/* Payroll Tile */}
+                <button
+                  id="owner-payroll-tile"
+                  type="button"
+                  onClick={() => setActiveTab('payroll')}
+                  className="w-full rounded-2xl p-4 carz-card hover:border-[#10B981]/55 text-start flex items-center justify-between gap-3 transition-all cursor-pointer"
+                >
+                  <div className="flex items-center gap-3 min-w-0">
+                    <div className="w-11 h-11 rounded-xl bg-[#10B981]/15 border border-[#10B981]/40 text-[#10B981] flex items-center justify-center shrink-0">
+                      <Banknote className="w-5 h-5" />
+                    </div>
+                    <div className="flex flex-col min-w-0">
+                      <BilingualLabel ar="الرواتب والسلف" en="Payroll" size="sm" />
+                      <span className="ltr-num text-[12px] font-extrabold text-[#10B981] mt-0.5 truncate">
+                        {payrollSummary.totalNetRemaining.toLocaleString('en-US')} EGP{' '}
+                        <span className="text-[#94A3B8] font-semibold">due</span>
+                      </span>
+                    </div>
+                  </div>
+
+                  <ChevronLeft className="w-4 h-4 text-[#94A3B8] shrink-0" />
+                </button>
               </div>
 
               <CounterQueueView
@@ -346,6 +379,15 @@ export function OwnerDashboard() {
               dueCount={maintenanceDueCount}
               todayKey={todayKey}
               loading={equipmentLoading}
+              onBack={() => setActiveTab('queue')}
+            />
+          )}
+
+          {activeTab === 'payroll' && (
+            <PayrollTab
+              records={payrollRecords}
+              summary={payrollSummary}
+              loading={payrollLoading}
               onBack={() => setActiveTab('queue')}
             />
           )}

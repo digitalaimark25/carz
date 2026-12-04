@@ -107,6 +107,38 @@ export interface EquipmentMaintenanceItem {
   updatedAt?: Timestamp | null;
 }
 
+export type PayrollEntryType = 'advance' | 'deduction';
+
+export interface PayrollEntry {
+  id: string;
+  type: PayrollEntryType;
+  amount: number;
+  note: string;
+  date: string; // YYYY-MM-DD
+  createdAtMs: number;
+}
+
+export interface PayrollArchiveSummary {
+  id: string;
+  settledAt: string; // YYYY-MM-DD
+  baseSalary: number;
+  totalDeductions: number;
+  netPaid: number;
+  entriesCount: number;
+}
+
+export interface PayrollRecord {
+  id: string;
+  staffId: string;
+  name: string;
+  phone: string;
+  baseSalary: number;
+  entries: PayrollEntry[];
+  archives: PayrollArchiveSummary[];
+  isOfflineWorker: boolean;
+  updatedAt?: Timestamp | null;
+}
+
 export interface BilingualMessage {
   ar: string;
   en: string;
