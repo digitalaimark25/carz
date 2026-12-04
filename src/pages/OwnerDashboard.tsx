@@ -3,6 +3,7 @@ import { BarChart3, Car, LogOut, SlidersHorizontal, Tag } from 'lucide-react';
 import { BilingualLabel } from '../components/BilingualLabel';
 import { CounterQueueView } from '../components/counter/CounterQueueView';
 import { DiscountsTab } from '../components/owner/DiscountsTab';
+import { PaymentVerificationSection } from '../components/owner/PaymentVerificationSection';
 import { ReportsTab } from '../components/owner/ReportsTab';
 import { ServicesTab } from '../components/owner/ServicesTab';
 import { useAuth } from '../context/useAuth';
@@ -47,6 +48,10 @@ export function OwnerDashboard() {
   } = useServices();
 
   const { discounts, loading: discountsLoading } = useDiscounts(true);
+
+  const pendingPaymentsCount = bookings.filter(
+    (b) => b.paymentStatus === 'pending_verification'
+  ).length;
 
   useEffect(() => {
     scrollRef.current?.scrollTo({ top: 0 });
@@ -98,21 +103,27 @@ export function OwnerDashboard() {
 
       {/* Scrollable Middle Viewport */}
       <main ref={scrollRef} className="flex-1 min-h-0 app-scroll">
-        <div className="max-w-5xl w-full mx-auto px-4 pt-4 sm:pt-6 pb-6">
+        <div className="max-w-5xl w-full mx-auto px-4 pt-4 sm:pt-6 pb-6 flex flex-col gap-5">
           {activeTab === 'queue' && (
-            <CounterQueueView
-              activeQueue={activeQueue}
-              waitingCount={waitingCount}
-              washingCount={washingCount}
-              completedTodayCount={completedTodayCount}
-              loading={bookingsLoading}
-              mainServices={activeMainServices}
-              addonServices={activeAddonServices}
-            />
+            <>
+              <PaymentVerificationSection bookings={bookings} />
+              <CounterQueueView
+                activeQueue={activeQueue}
+                waitingCount={waitingCount}
+                washingCount={washingCount}
+                completedTodayCount={completedTodayCount}
+                loading={bookingsLoading}
+                mainServices={activeMainServices}
+                addonServices={activeAddonServices}
+              />
+            </>
           )}
 
           {activeTab === 'reports' && (
-            <ReportsTab bookings={bookings} loading={bookingsLoading} />
+            <>
+              <PaymentVerificationSection bookings={bookings} />
+              <ReportsTab bookings={bookings} loading={bookingsLoading} />
+            </>
           )}
 
           {activeTab === 'services' && (
@@ -163,6 +174,11 @@ export function OwnerDashboard() {
                   />
                   {showQueueDot && (
                     <span className="absolute -top-0.5 -left-1 w-2 h-2 rounded-full bg-[#38BDF8] ring-2 ring-[#141923]" />
+                  )}
+                  {tab.id === 'reports' && pendingPaymentsCount > 0 && (
+                    <span className="ltr-num absolute -top-1.5 -left-2.5 min-w-[16px] h-4 px-1 rounded-full bg-[#DC2626] text-white text-[10px] font-black flex items-center justify-center ring-2 ring-[#141923]">
+                      {pendingPaymentsCount}
+                    </span>
                   )}
                 </div>
 

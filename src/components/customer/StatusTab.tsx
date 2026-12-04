@@ -14,6 +14,7 @@ import {
   XCircle,
 } from 'lucide-react';
 import { BilingualLabel } from '../BilingualLabel';
+import { PickupPaymentCard } from './PickupPaymentCard';
 import {
   CARZ_STORE,
   formatSlotDateBadge,
@@ -233,6 +234,11 @@ export function StatusTab({
               </div>
             </div>
           </section>
+
+          {/* 3-Option Pickup Payment Flow (activates when vehicle is Ready for Pickup) */}
+          {activeBooking.status === 'ready' && (
+            <PickupPaymentCard booking={activeBooking} />
+          )}
 
           {/* Bold 3-Step Live Progress Tracker */}
           <section className="carz-card rounded-2xl p-5 flex flex-col gap-4">

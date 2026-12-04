@@ -1,6 +1,7 @@
 import { useMemo, useState, type FormEvent } from 'react';
 import { createPortal } from 'react-dom';
 import {
+  Banknote,
   Car,
   Check,
   CheckCircle2,
@@ -23,6 +24,7 @@ import {
 import { BilingualLabel } from '../BilingualLabel';
 import {
   completeBookingTransaction,
+  confirmBookingPayment,
   createBooking,
   updateBookingStatus,
 } from '../../hooks/useBookings';
@@ -504,25 +506,72 @@ export function CounterQueueView({
                       )}
 
                       {status === 'ready' && (
-                        <button
-                          id={`counter-action-${booking.id}`}
-                          type="button"
-                          disabled={isBusy}
-                          onClick={() => handleProgressStatus(booking, 'completed')}
-                          className="flex-1 carz-btn-primary rounded-xl py-3 px-4 flex items-center justify-center gap-2 cursor-pointer"
-                        >
-                          {isBusy ? (
-                            <Loader2 className="w-5 h-5 animate-spin text-white" />
-                          ) : (
-                            <Check className="w-5 h-5 text-white shrink-0 stroke-[2.8]" />
+                        <div className="flex-1 flex flex-col gap-2">
+                          {/* Payment Status Pill + Cash Collection Action */}
+                          {booking.paymentStatus === 'paid' && (
+                            <div className="rounded-lg bg-[#10B981]/15 border border-[#10B981]/45 px-3 py-1.5 text-center text-[12px] font-extrabold text-[#10B981]">
+                              تم الدفع • Paid (
+                              {booking.paymentMethod === 'instapay'
+                                ? 'InstaPay'
+                                : booking.paymentMethod === 'vodafone_cash'
+                                  ? 'Vodafone Cash'
+                                  : 'Cash'}
+                              )
+                            </div>
                           )}
-                          <BilingualLabel
-                            ar="تم الاستلام"
-                            en="Complete"
-                            size="sm"
-                            enClassName="text-white/85"
-                          />
-                        </button>
+
+                          {booking.paymentStatus === 'pending_verification' && (
+                            <div className="rounded-lg bg-[#38BDF8]/15 border border-[#38BDF8]/45 px-3 py-1.5 text-center text-[12px] font-bold text-[#38BDF8]">
+                              في انتظار تأكيد التحويل • Awaiting Transfer Approval
+                            </div>
+                          )}
+
+                          {booking.paymentStatus === 'cash_pending' && (
+                            <button
+                              id={`counter-cash-paid-${booking.id}`}
+                              type="button"
+                              disabled={isBusy}
+                              onClick={async () => {
+                                setBusyBookingId(booking.id);
+                                try {
+                                  await confirmBookingPayment(booking.id);
+                                } finally {
+                                  setBusyBookingId(null);
+                                }
+                              }}
+                              className="w-full rounded-xl bg-amber-400 hover:bg-amber-300 text-[#0B0E14] py-2.5 px-3 flex items-center justify-center gap-2 font-black transition-colors cursor-pointer disabled:opacity-50"
+                            >
+                              {isBusy ? (
+                                <Loader2 className="w-4 h-4 animate-spin" />
+                              ) : (
+                                <Banknote className="w-4 h-4" />
+                              )}
+                              <span className="text-[13px] font-black">
+                                تأكيد تحصيل الكاش • Mark Cash Paid
+                              </span>
+                            </button>
+                          )}
+
+                          <button
+                            id={`counter-action-${booking.id}`}
+                            type="button"
+                            disabled={isBusy}
+                            onClick={() => handleProgressStatus(booking, 'completed')}
+                            className="w-full carz-btn-primary rounded-xl py-3 px-4 flex items-center justify-center gap-2 cursor-pointer"
+                          >
+                            {isBusy ? (
+                              <Loader2 className="w-5 h-5 animate-spin text-white" />
+                            ) : (
+                              <Check className="w-5 h-5 text-white shrink-0 stroke-[2.8]" />
+                            )}
+                            <BilingualLabel
+                              ar="تم الاستلام"
+                              en="Complete"
+                              size="sm"
+                              enClassName="text-white/85"
+                            />
+                          </button>
+                        </div>
                       )}
 
                       {status === 'waiting' && (

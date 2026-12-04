@@ -83,7 +83,12 @@ export function ReportsTab({ bookings, loading }: ReportsTabProps) {
     );
     const cancelled = periodBookings.filter((b) => b.status === 'cancelled');
 
-    const totalRevenue = completed.reduce((sum, b) => sum + b.total_price, 0);
+    const isConfirmedRevenue = (b: Booking) =>
+      b.status !== 'cancelled' && (b.status === 'completed' || b.paymentStatus === 'paid');
+
+    const totalRevenue = periodBookings
+      .filter(isConfirmedRevenue)
+      .reduce((sum, b) => sum + b.total_price, 0);
 
     const bySource = {
       online_booking: { cars: 0, revenue: 0 },
@@ -94,7 +99,7 @@ export function ReportsTab({ bookings, loading }: ReportsTabProps) {
     for (const b of periodBookings) {
       const src: BookingSource = b.source ?? (b.user_id ? 'online_booking' : 'walk_in');
       bySource[src].cars += 1;
-      if (b.status === 'completed') {
+      if (isConfirmedRevenue(b)) {
         bySource[src].revenue += b.total_price;
       }
     }

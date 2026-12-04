@@ -22,6 +22,8 @@ import type {
   BookingAddonSnapshot,
   BookingSource,
   BookingStatus,
+  PaymentMethod,
+  PaymentStatus,
   WashService,
 } from '../types';
 
@@ -60,6 +62,21 @@ function normalizeAddons(raw: unknown): BookingAddonSnapshot[] {
 }
 
 function mapDocToBooking(id: string, data: DocumentData): Booking {
+  const rawMethod = data.paymentMethod;
+  const paymentMethod: PaymentMethod | null =
+    rawMethod === 'cash' || rawMethod === 'instapay' || rawMethod === 'vodafone_cash'
+      ? rawMethod
+      : null;
+
+  const rawPayStatus = data.paymentStatus;
+  const paymentStatus: PaymentStatus =
+    rawPayStatus === 'cash_pending' ||
+    rawPayStatus === 'pending_verification' ||
+    rawPayStatus === 'paid' ||
+    rawPayStatus === 'rejected'
+      ? rawPayStatus
+      : 'unpaid';
+
   return {
     id,
     ticket_code: String(data.ticket_code ?? data.ticket_number ?? '#CZ-000'),
@@ -78,6 +95,11 @@ function mapDocToBooking(id: string, data: DocumentData): Booking {
     source: resolveBookingSource(data),
     used_free_wash: Boolean(data.used_free_wash),
     status: (data.status as BookingStatus) || 'waiting',
+    paymentMethod,
+    paymentStatus,
+    paymentScreenshot: data.paymentScreenshot ? String(data.paymentScreenshot) : null,
+    paymentSubmittedAt: data.paymentSubmittedAt ?? null,
+    paymentConfirmedAt: data.paymentConfirmedAt ?? null,
     created_at: data.created_at ?? null,
     updated_at: data.updated_at ?? null,
   };
@@ -276,6 +298,44 @@ export async function cancelBooking(bookingId: string): Promise<void> {
   const bookingRef = doc(db, 'bookings', bookingId);
   await updateDoc(bookingRef, {
     status: 'cancelled',
+    updated_at: serverTimestamp(),
+  });
+}
+
+export async function submitCashPayment(bookingId: string): Promise<void> {
+  await updateDoc(doc(db, 'bookings', bookingId), {
+    paymentMethod: 'cash',
+    paymentStatus: 'cash_pending',
+    paymentSubmittedAt: serverTimestamp(),
+    updated_at: serverTimestamp(),
+  });
+}
+
+export async function submitDigitalPayment(
+  bookingId: string,
+  method: 'instapay' | 'vodafone_cash',
+  screenshotDataUrl: string
+): Promise<void> {
+  await updateDoc(doc(db, 'bookings', bookingId), {
+    paymentMethod: method,
+    paymentStatus: 'pending_verification',
+    paymentScreenshot: screenshotDataUrl,
+    paymentSubmittedAt: serverTimestamp(),
+    updated_at: serverTimestamp(),
+  });
+}
+
+export async function confirmBookingPayment(bookingId: string): Promise<void> {
+  await updateDoc(doc(db, 'bookings', bookingId), {
+    paymentStatus: 'paid',
+    paymentConfirmedAt: serverTimestamp(),
+    updated_at: serverTimestamp(),
+  });
+}
+
+export async function rejectBookingPayment(bookingId: string): Promise<void> {
+  await updateDoc(doc(db, 'bookings', bookingId), {
+    paymentStatus: 'rejected',
     updated_at: serverTimestamp(),
   });
 }

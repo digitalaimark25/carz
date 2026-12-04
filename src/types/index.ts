@@ -41,6 +41,15 @@ export type BookingStatus = 'waiting' | 'washing' | 'ready' | 'completed' | 'can
 
 export type BookingSource = 'online_booking' | 'walk_in' | 'service_center';
 
+export type PaymentMethod = 'cash' | 'instapay' | 'vodafone_cash';
+
+export type PaymentStatus =
+  | 'unpaid'
+  | 'cash_pending'
+  | 'pending_verification'
+  | 'paid'
+  | 'rejected';
+
 export interface BookingAddonSnapshot {
   id: string;
   name_ar: string;
@@ -67,6 +76,11 @@ export interface Booking {
   source: BookingSource;
   used_free_wash: boolean;
   status: BookingStatus;
+  paymentMethod?: PaymentMethod | null;
+  paymentStatus?: PaymentStatus;
+  paymentScreenshot?: string | null;
+  paymentSubmittedAt?: Timestamp | null;
+  paymentConfirmedAt?: Timestamp | null;
   created_at?: Timestamp | null;
   updated_at?: Timestamp | null;
 }
