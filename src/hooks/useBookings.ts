@@ -17,7 +17,24 @@ import {
 import { db } from '../lib/firebase';
 import { sanitizePhone } from '../lib/phoneAuth';
 import { CARZ_STORE, getLocalDateKey } from '../lib/storeInfo';
-import type { Booking, BookingAddonSnapshot, BookingStatus, WashService } from '../types';
+import type {
+  Booking,
+  BookingAddonSnapshot,
+  BookingSource,
+  BookingStatus,
+  WashService,
+} from '../types';
+
+function resolveBookingSource(data: DocumentData): BookingSource {
+  if (
+    data.source === 'service_center' ||
+    data.source === 'walk_in' ||
+    data.source === 'online_booking'
+  ) {
+    return data.source;
+  }
+  return data.user_id ? 'online_booking' : 'walk_in';
+}
 
 function normalizeAddons(raw: unknown): BookingAddonSnapshot[] {
   if (!Array.isArray(raw)) return [];
@@ -58,6 +75,7 @@ function mapDocToBooking(id: string, data: DocumentData): Booking {
     discount_amount: typeof data.discount_amount === 'number' ? data.discount_amount : 0,
     slot_date: data.slot_date ? String(data.slot_date) : undefined,
     slot_time: String(data.slot_time ?? 'Walk-in Now'),
+    source: resolveBookingSource(data),
     used_free_wash: Boolean(data.used_free_wash),
     status: (data.status as BookingStatus) || 'waiting',
     created_at: data.created_at ?? null,
@@ -103,6 +121,7 @@ export interface CreateBookingPayload {
   addons: WashService[];
   slotDate?: string;
   slotTime: string;
+  source?: BookingSource;
   useFreeWash?: boolean;
   discountCode?: string | null;
   discountAmount?: number;
@@ -110,6 +129,8 @@ export interface CreateBookingPayload {
 
 export async function createBooking(payload: CreateBookingPayload): Promise<string> {
   const slotDate = payload.slotDate || getLocalDateKey(new Date());
+  const source: BookingSource =
+    payload.source ?? (payload.userId ? 'online_booking' : 'walk_in');
 
   // Enforce 4-cars-per-hour capacity for scheduled hourly time slots
   if (payload.slotTime !== 'Walk-in Now') {
@@ -159,6 +180,7 @@ export async function createBooking(payload: CreateBookingPayload): Promise<stri
     discount_amount: discountAmount,
     slot_date: slotDate,
     slot_time: payload.slotTime,
+    source,
     used_free_wash: usedFreeWash,
     status: 'waiting',
     created_at: serverTimestamp(),

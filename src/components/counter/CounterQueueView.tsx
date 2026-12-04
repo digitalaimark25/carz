@@ -6,14 +6,17 @@ import {
   CheckCircle2,
   Clock,
   Droplets,
+  Footprints,
   Gift,
   Loader2,
   Phone,
   Play,
   Plus,
+  Smartphone,
   Sparkles,
   Tag,
   User,
+  Wrench,
   X,
   XCircle,
 } from 'lucide-react';
@@ -25,7 +28,7 @@ import {
 } from '../../hooks/useBookings';
 import { formatPhoneDisplay, sanitizePhone } from '../../lib/phoneAuth';
 import { formatSlotDateBadge } from '../../lib/storeInfo';
-import type { Booking, BookingStatus, WashService } from '../../types';
+import type { Booking, BookingSource, BookingStatus, WashService } from '../../types';
 
 type QueueFilter = 'all' | 'waiting' | 'washing' | 'ready';
 
@@ -47,6 +50,30 @@ const STATUS_BADGE: Record<
     ar: 'جاهزة للاستلام',
     en: 'Ready',
     className: 'bg-[#10B981]/15 text-[#10B981] border-[#10B981]/45',
+  },
+};
+
+const SOURCE_BADGE: Record<
+  BookingSource,
+  { ar: string; en: string; icon: typeof Footprints; className: string }
+> = {
+  online_booking: {
+    ar: 'حجز أونلاين',
+    en: 'Online',
+    icon: Smartphone,
+    className: 'bg-[#38BDF8]/10 text-[#38BDF8] border-[#38BDF8]/30',
+  },
+  walk_in: {
+    ar: 'عميل مباشر',
+    en: 'Walk-in',
+    icon: Footprints,
+    className: 'bg-[#1A2233] text-[#CBD5E1] border-[#2D3B52]',
+  },
+  service_center: {
+    ar: 'مركز الصيانة',
+    en: 'Service Center',
+    icon: Wrench,
+    className: 'bg-amber-500/12 text-amber-300 border-amber-500/35',
   },
 };
 
@@ -74,6 +101,7 @@ export function CounterQueueView({
   const [walkInOpen, setWalkInOpen] = useState(false);
 
   // Quick Walk-In form state
+  const [walkInSource, setWalkInSource] = useState<'walk_in' | 'service_center'>('walk_in');
   const [walkInCar, setWalkInCar] = useState('');
   const [walkInName, setWalkInName] = useState('');
   const [walkInPhone, setWalkInPhone] = useState('');
@@ -125,17 +153,22 @@ export function CounterQueueView({
 
     setWalkInSubmitting(true);
     try {
+      const defaultName =
+        walkInSource === 'service_center' ? 'مركز الصيانة' : 'عميل مباشر';
+
       await createBooking({
         userId: null,
-        customerName: walkInName.trim() || 'عميل مباشر',
+        customerName: walkInName.trim() || defaultName,
         customerPhone: sanitizePhone(walkInPhone),
         carInfo: walkInCar.trim(),
         mainService: selectedWalkInMain,
         addons: addonServices.filter((a) => walkInAddonIds.includes(a.id)),
         slotTime: 'Walk-in Now',
+        source: walkInSource,
         useFreeWash: false,
       });
 
+      setWalkInSource('walk_in');
       setWalkInCar('');
       setWalkInName('');
       setWalkInPhone('');
@@ -278,6 +311,8 @@ export function CounterQueueView({
               {visibleQueue.map((booking) => {
                 const status = booking.status as 'waiting' | 'washing' | 'ready';
                 const statusMeta = STATUS_BADGE[status];
+                const sourceMeta = SOURCE_BADGE[booking.source] ?? SOURCE_BADGE.walk_in;
+                const SourceIcon = sourceMeta.icon;
                 const isBusy = busyBookingId === booking.id;
 
                 return (
@@ -325,13 +360,22 @@ export function CounterQueueView({
                       </span>
                     </div>
 
-                    {/* Ticket Code, Slot Date & Time, Price or FREE WASH Badge */}
+                    {/* Ticket Code, Source Badge, Slot Date & Time, Price or FREE WASH Badge */}
                     <div className="flex items-center justify-between gap-2 flex-wrap">
-                      <div className="flex items-center gap-2 flex-wrap">
-                        <span className="ltr-num text-[16px] font-black text-white bg-[#0B0E14] border border-[#263042] rounded-lg px-2.5 py-1">
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        <span className="ltr-num text-[15px] font-black text-white bg-[#0B0E14] border border-[#263042] rounded-lg px-2.5 py-1">
                           {booking.ticket_code}
                         </span>
-                        <span className="inline-flex items-center gap-1 rounded-lg bg-[#0B0E14] border border-[#263042] px-2.5 py-1 text-[12px] font-bold text-[#38BDF8]">
+                        <span
+                          className={`inline-flex items-center gap-1 rounded-lg border px-2 py-1 text-[11px] font-bold ${sourceMeta.className}`}
+                        >
+                          <SourceIcon className="w-3 h-3 shrink-0" />
+                          <span>{sourceMeta.ar}</span>
+                          <span dir="ltr" className="opacity-70 text-[10px]">
+                            • {sourceMeta.en}
+                          </span>
+                        </span>
+                        <span className="inline-flex items-center gap-1 rounded-lg bg-[#0B0E14] border border-[#263042] px-2 py-1 text-[12px] font-bold text-[#38BDF8]">
                           <Clock className="w-3.5 h-3.5 shrink-0" />
                           {booking.slot_date && booking.slot_time !== 'Walk-in Now' && (
                             <span className="text-white/90">
@@ -527,6 +571,76 @@ export function CounterQueueView({
 
               <form onSubmit={handleWalkInSubmit} className="flex-1 min-h-0 flex flex-col overflow-hidden">
                 <div className="flex-1 min-h-0 app-scroll px-5 py-4 flex flex-col gap-4">
+                  {/* 2-Tile Vehicle Source Selector (Walk-in vs Neighboring Service Center) */}
+                  <div className="flex flex-col gap-2">
+                    <BilingualLabel ar="مصدر الدخول" en="Vehicle Source" size="sm" />
+                    <div className="grid grid-cols-2 gap-2.5">
+                      <button
+                        id="walkin-source-walk_in"
+                        type="button"
+                        onClick={() => setWalkInSource('walk_in')}
+                        aria-pressed={walkInSource === 'walk_in'}
+                        className={`rounded-2xl p-3.5 border-2 flex flex-col items-center justify-center gap-1.5 text-center transition-all cursor-pointer ${
+                          walkInSource === 'walk_in'
+                            ? 'bg-[#38BDF8]/15 border-[#38BDF8] shadow-[0_6px_18px_-8px_rgba(56,189,248,0.6)]'
+                            : 'bg-[#0B0E14] border-[#263042] hover:border-[#36455E]'
+                        }`}
+                      >
+                        <div
+                          className={`w-9 h-9 rounded-xl flex items-center justify-center ${
+                            walkInSource === 'walk_in'
+                              ? 'bg-[#38BDF8] text-[#0B0E14]'
+                              : 'bg-[#141923] text-[#94A3B8]'
+                          }`}
+                        >
+                          <Footprints className="w-5 h-5" />
+                        </div>
+                        <BilingualLabel
+                          ar="عميل مباشر"
+                          en="Walk-in"
+                          size="sm"
+                          align="center"
+                          arClassName={
+                            walkInSource === 'walk_in' ? 'text-[#38BDF8]' : 'text-white'
+                          }
+                        />
+                      </button>
+
+                      <button
+                        id="walkin-source-service_center"
+                        type="button"
+                        onClick={() => setWalkInSource('service_center')}
+                        aria-pressed={walkInSource === 'service_center'}
+                        className={`rounded-2xl p-3.5 border-2 flex flex-col items-center justify-center gap-1.5 text-center transition-all cursor-pointer ${
+                          walkInSource === 'service_center'
+                            ? 'bg-amber-500/15 border-amber-400 shadow-[0_6px_18px_-8px_rgba(245,158,11,0.55)]'
+                            : 'bg-[#0B0E14] border-[#263042] hover:border-[#36455E]'
+                        }`}
+                      >
+                        <div
+                          className={`w-9 h-9 rounded-xl flex items-center justify-center ${
+                            walkInSource === 'service_center'
+                              ? 'bg-amber-400 text-[#0B0E14]'
+                              : 'bg-[#141923] text-[#94A3B8]'
+                          }`}
+                        >
+                          <Wrench className="w-5 h-5" />
+                        </div>
+                        <BilingualLabel
+                          ar="مركز الصيانة المجاور"
+                          en="Service Center"
+                          size="xs"
+                          align="center"
+                          arClassName={
+                            walkInSource === 'service_center'
+                              ? 'text-amber-300'
+                              : 'text-white'
+                          }
+                        />
+                      </button>
+                    </div>
+                  </div>
+
                   <div className="flex flex-col gap-1.5">
                     <label htmlFor="walkin-car">
                       <BilingualLabel

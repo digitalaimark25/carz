@@ -39,6 +39,8 @@ export interface UserProfile {
 
 export type BookingStatus = 'waiting' | 'washing' | 'ready' | 'completed' | 'cancelled';
 
+export type BookingSource = 'online_booking' | 'walk_in' | 'service_center';
+
 export interface BookingAddonSnapshot {
   id: string;
   name_ar: string;
@@ -62,6 +64,7 @@ export interface Booking {
   discount_amount?: number;
   slot_date?: string;
   slot_time: string;
+  source: BookingSource;
   used_free_wash: boolean;
   status: BookingStatus;
   created_at?: Timestamp | null;

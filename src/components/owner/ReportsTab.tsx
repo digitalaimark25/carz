@@ -10,10 +10,11 @@ import {
   Smartphone,
   Tag,
   Ticket,
+  Wrench,
 } from 'lucide-react';
 import { BilingualLabel } from '../BilingualLabel';
 import { getLocalDateKey } from '../../lib/storeInfo';
-import type { Booking } from '../../types';
+import type { Booking, BookingSource } from '../../types';
 
 type ReportRangeMode = 'today' | 'yesterday' | 'all' | 'custom';
 
@@ -21,6 +22,30 @@ interface ReportsTabProps {
   bookings: Booking[];
   loading: boolean;
 }
+
+const SOURCE_LABELS: Record<
+  BookingSource,
+  { ar: string; en: string; badgeClass: string; icon: typeof Smartphone }
+> = {
+  online_booking: {
+    ar: 'أونلاين',
+    en: 'Online',
+    badgeClass: 'bg-[#38BDF8]/12 border-[#38BDF8]/35 text-[#38BDF8]',
+    icon: Smartphone,
+  },
+  walk_in: {
+    ar: 'مباشر',
+    en: 'Walk-in',
+    badgeClass: 'bg-[#1A2233] border-[#2D3B52] text-[#CBD5E1]',
+    icon: Footprints,
+  },
+  service_center: {
+    ar: 'مركز الصيانة',
+    en: 'Service Center',
+    badgeClass: 'bg-amber-500/15 border-amber-500/40 text-amber-300',
+    icon: Wrench,
+  },
+};
 
 function getBookingDateKey(booking: Booking): string {
   const ts = booking.created_at ?? booking.updated_at;
@@ -59,8 +84,21 @@ export function ReportsTab({ bookings, loading }: ReportsTabProps) {
     const cancelled = periodBookings.filter((b) => b.status === 'cancelled');
 
     const totalRevenue = completed.reduce((sum, b) => sum + b.total_price, 0);
-    const appBookings = periodBookings.filter((b) => Boolean(b.user_id)).length;
-    const walkIns = periodBookings.filter((b) => !b.user_id).length;
+
+    const bySource = {
+      online_booking: { cars: 0, revenue: 0 },
+      walk_in: { cars: 0, revenue: 0 },
+      service_center: { cars: 0, revenue: 0 },
+    };
+
+    for (const b of periodBookings) {
+      const src: BookingSource = b.source ?? (b.user_id ? 'online_booking' : 'walk_in');
+      bySource[src].cars += 1;
+      if (b.status === 'completed') {
+        bySource[src].revenue += b.total_price;
+      }
+    }
+
     const freeWashes = periodBookings.filter(
       (b) => b.used_free_wash && b.status !== 'cancelled'
     ).length;
@@ -72,8 +110,7 @@ export function ReportsTab({ bookings, loading }: ReportsTabProps) {
       cancelledCount: cancelled.length,
       totalCount: periodBookings.length,
       totalRevenue,
-      appBookings,
-      walkIns,
+      bySource,
       freeWashes,
       allTimeCount: bookings.length,
     };
@@ -188,9 +225,17 @@ export function ReportsTab({ bookings, loading }: ReportsTabProps) {
           <section className="carz-card rounded-2xl p-4 flex flex-col gap-3.5">
             <div className="flex items-center justify-between gap-2">
               <BilingualLabel ar="إجمالي الحجوزات" en="Total Reservations" size="md" />
-              <span className="ltr-num text-[24px] font-black text-white">
-                {stats.totalCount}
-              </span>
+              <div className="flex items-center gap-2">
+                {stats.freeWashes > 0 && (
+                  <span className="inline-flex items-center gap-1 rounded-lg bg-[#38BDF8]/12 border border-[#38BDF8]/35 px-2 py-1 text-[11px] font-bold text-[#38BDF8]">
+                    <Gift className="w-3 h-3" />
+                    <span className="ltr-num">{stats.freeWashes}</span> مجانية
+                  </span>
+                )}
+                <span className="ltr-num text-[24px] font-black text-white">
+                  {stats.totalCount}
+                </span>
+              </div>
             </div>
 
             <div className="grid grid-cols-3 gap-2">
@@ -215,32 +260,77 @@ export function ReportsTab({ bookings, loading }: ReportsTabProps) {
                 <BilingualLabel ar="ملغي" en="Cancelled" size="xs" align="center" />
               </div>
             </div>
+          </section>
 
-            {/* Channel Breakdown: App vs Walk-In + Free Washes */}
-            <div className="h-px bg-[#263042]" />
-            <div className="grid grid-cols-3 gap-2">
-              <div className="rounded-xl bg-[#0B0E14] border border-[#263042] px-2.5 py-2 flex flex-col items-center text-center gap-1">
-                <Smartphone className="w-4 h-4 text-[#38BDF8]" />
-                <span className="ltr-num text-[16px] font-black text-white">
-                  {stats.appBookings}
-                </span>
-                <span className="text-[11px] font-bold text-[#94A3B8]">حجز أبليكيشن</span>
+          {/* Source Breakdown: Online Bookings vs Walk-ins vs Service Center (Cars + Revenue) */}
+          <section className="carz-card rounded-2xl p-4 flex flex-col gap-3">
+            <BilingualLabel
+              ar="توزيع العربيات والإيرادات حسب المصدر"
+              en="Cars & Revenue by Source"
+              size="md"
+            />
+
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+              {/* Online Bookings */}
+              <div className="rounded-xl bg-[#0B0E14] border border-[#38BDF8]/35 p-3.5 flex items-center justify-between sm:flex-col sm:items-start gap-2">
+                <div className="flex items-center gap-2.5">
+                  <div className="w-9 h-9 rounded-lg bg-[#38BDF8]/15 text-[#38BDF8] flex items-center justify-center shrink-0">
+                    <Smartphone className="w-4 h-4" />
+                  </div>
+                  <BilingualLabel ar="حجز أونلاين" en="Online Bookings" size="xs" />
+                </div>
+                <div className="flex flex-col items-end sm:items-start sm:pt-1">
+                  <span className="ltr-num text-[18px] font-black text-white leading-tight">
+                    {stats.bySource.online_booking.cars}{' '}
+                    <span className="text-[11px] font-bold text-[#94A3B8]">cars</span>
+                  </span>
+                  <span className="ltr-num text-[13px] font-extrabold text-[#38BDF8]">
+                    {stats.bySource.online_booking.revenue.toLocaleString('en-US')} EGP
+                  </span>
+                </div>
               </div>
 
-              <div className="rounded-xl bg-[#0B0E14] border border-[#263042] px-2.5 py-2 flex flex-col items-center text-center gap-1">
-                <Footprints className="w-4 h-4 text-amber-400" />
-                <span className="ltr-num text-[16px] font-black text-white">
-                  {stats.walkIns}
-                </span>
-                <span className="text-[11px] font-bold text-[#94A3B8]">مباشر Walk-In</span>
+              {/* Walk-ins */}
+              <div className="rounded-xl bg-[#0B0E14] border border-[#2D3B52] p-3.5 flex items-center justify-between sm:flex-col sm:items-start gap-2">
+                <div className="flex items-center gap-2.5">
+                  <div className="w-9 h-9 rounded-lg bg-[#1A2233] text-[#CBD5E1] flex items-center justify-center shrink-0">
+                    <Footprints className="w-4 h-4" />
+                  </div>
+                  <BilingualLabel ar="عميل مباشر" en="Walk-ins" size="xs" />
+                </div>
+                <div className="flex flex-col items-end sm:items-start sm:pt-1">
+                  <span className="ltr-num text-[18px] font-black text-white leading-tight">
+                    {stats.bySource.walk_in.cars}{' '}
+                    <span className="text-[11px] font-bold text-[#94A3B8]">cars</span>
+                  </span>
+                  <span className="ltr-num text-[13px] font-extrabold text-[#10B981]">
+                    {stats.bySource.walk_in.revenue.toLocaleString('en-US')} EGP
+                  </span>
+                </div>
               </div>
 
-              <div className="rounded-xl bg-[#0B0E14] border border-[#263042] px-2.5 py-2 flex flex-col items-center text-center gap-1">
-                <Gift className="w-4 h-4 text-[#10B981]" />
-                <span className="ltr-num text-[16px] font-black text-white">
-                  {stats.freeWashes}
-                </span>
-                <span className="text-[11px] font-bold text-[#94A3B8]">غسلة مجانية</span>
+              {/* Neighboring Service Center */}
+              <div className="rounded-xl bg-[#0B0E14] border border-amber-500/40 p-3.5 flex items-center justify-between sm:flex-col sm:items-start gap-2">
+                <div className="flex items-center gap-2.5">
+                  <div className="w-9 h-9 rounded-lg bg-amber-500/15 text-amber-400 flex items-center justify-center shrink-0">
+                    <Wrench className="w-4 h-4" />
+                  </div>
+                  <BilingualLabel
+                    ar="مركز الصيانة"
+                    en="Service Center"
+                    size="xs"
+                    arClassName="text-amber-300"
+                  />
+                </div>
+                <div className="flex flex-col items-end sm:items-start sm:pt-1">
+                  <span className="ltr-num text-[18px] font-black text-white leading-tight">
+                    {stats.bySource.service_center.cars}{' '}
+                    <span className="text-[11px] font-bold text-[#94A3B8]">cars</span>
+                  </span>
+                  <span className="ltr-num text-[13px] font-extrabold text-amber-300">
+                    {stats.bySource.service_center.revenue.toLocaleString('en-US')} EGP
+                  </span>
+                </div>
               </div>
             </div>
           </section>
@@ -267,45 +357,57 @@ export function ReportsTab({ bookings, loading }: ReportsTabProps) {
               </div>
             ) : (
               <div className="flex flex-col gap-2.5">
-                {stats.completed.map((booking) => (
-                  <div
-                    key={booking.id}
-                    className="carz-card rounded-2xl p-3.5 flex items-center justify-between gap-3"
-                  >
-                    <div className="flex flex-col gap-1 min-w-0">
-                      <div className="flex items-center gap-2 flex-wrap">
-                        <span className="ltr-num text-[13px] font-black text-[#38BDF8]">
-                          {booking.ticket_code}
-                        </span>
-                        <span className="inline-flex items-center gap-1 text-[13px] font-bold text-white truncate">
-                          <Car className="w-3.5 h-3.5 text-[#94A3B8] shrink-0" />
-                          {booking.car_info || 'سيارة'}
-                        </span>
+                {stats.completed.map((booking) => {
+                  const sourceMeta =
+                    SOURCE_LABELS[booking.source] ?? SOURCE_LABELS.walk_in;
+                  const SourceIcon = sourceMeta.icon;
+
+                  return (
+                    <div
+                      key={booking.id}
+                      className="carz-card rounded-2xl p-3.5 flex items-center justify-between gap-3"
+                    >
+                      <div className="flex flex-col gap-1 min-w-0">
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <span className="ltr-num text-[13px] font-black text-[#38BDF8]">
+                            {booking.ticket_code}
+                          </span>
+                          <span className="inline-flex items-center gap-1 text-[13px] font-bold text-white truncate">
+                            <Car className="w-3.5 h-3.5 text-[#94A3B8] shrink-0" />
+                            {booking.car_info || 'سيارة'}
+                          </span>
+                          <span
+                            className={`inline-flex items-center gap-1 rounded-md border px-1.5 py-0.5 text-[10px] font-bold ${sourceMeta.badgeClass}`}
+                          >
+                            <SourceIcon className="w-2.5 h-2.5" />
+                            {sourceMeta.ar}
+                          </span>
+                        </div>
+
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <span className="text-[12px] font-semibold text-[#CBD5E1]">
+                            {booking.service_name_ar}
+                          </span>
+                          {booking.discount_code && (booking.discount_amount ?? 0) > 0 && (
+                            <span className="inline-flex items-center gap-1 rounded-md bg-[#10B981]/15 border border-[#10B981]/35 px-1.5 py-0.5 text-[10px] font-bold text-[#10B981] ltr-num">
+                              <Tag className="w-2.5 h-2.5" />
+                              {booking.discount_code} (-{booking.discount_amount} EGP)
+                            </span>
+                          )}
+                          {booking.used_free_wash && (
+                            <span className="rounded-md bg-[#38BDF8]/15 border border-[#38BDF8]/35 px-1.5 py-0.5 text-[10px] font-bold text-[#38BDF8]">
+                              FREE WASH
+                            </span>
+                          )}
+                        </div>
                       </div>
 
-                      <div className="flex items-center gap-2 flex-wrap">
-                        <span className="text-[12px] font-semibold text-[#CBD5E1]">
-                          {booking.service_name_ar}
-                        </span>
-                        {booking.discount_code && (booking.discount_amount ?? 0) > 0 && (
-                          <span className="inline-flex items-center gap-1 rounded-md bg-[#10B981]/15 border border-[#10B981]/35 px-1.5 py-0.5 text-[10px] font-bold text-[#10B981] ltr-num">
-                            <Tag className="w-2.5 h-2.5" />
-                            {booking.discount_code} (-{booking.discount_amount} EGP)
-                          </span>
-                        )}
-                        {booking.used_free_wash && (
-                          <span className="rounded-md bg-[#38BDF8]/15 border border-[#38BDF8]/35 px-1.5 py-0.5 text-[10px] font-bold text-[#38BDF8]">
-                            FREE WASH
-                          </span>
-                        )}
-                      </div>
+                      <span className="ltr-num text-[16px] font-black text-[#10B981] shrink-0">
+                        {booking.total_price} EGP
+                      </span>
                     </div>
-
-                    <span className="ltr-num text-[16px] font-black text-[#10B981] shrink-0">
-                      {booking.total_price} EGP
-                    </span>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             )}
           </section>
