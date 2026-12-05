@@ -1,75 +1,117 @@
-import { useEffect, useState } from 'react';
+import { lazy, Suspense, useEffect } from 'react';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { AuthProvider } from './context/AuthContext';
 import { useAuth } from './context/useAuth';
 import { AuthPage } from './pages/AuthPage';
-import { CafeStaffDashboard } from './pages/CafeStaffDashboard';
-import { CounterDashboard } from './pages/CounterDashboard';
 import { CustomerApp } from './pages/CustomerApp';
-import { OwnerDashboard } from './pages/OwnerDashboard';
-import { SubOwnerDashboard } from './pages/SubOwnerDashboard';
-import { SplashScreen } from './components/SplashScreen';
 
-const SPLASH_DURATION_MS = 1300;
-const SPLASH_FADE_MS = 300;
+// Lazy-load role-specific staff & owner dashboards so initial mobile boot is fast
+const OwnerDashboard = lazy(() =>
+  import('./pages/OwnerDashboard').then((m) => ({ default: m.OwnerDashboard }))
+);
+const SubOwnerDashboard = lazy(() =>
+  import('./pages/SubOwnerDashboard').then((m) => ({ default: m.SubOwnerDashboard }))
+);
+const CafeStaffDashboard = lazy(() =>
+  import('./pages/CafeStaffDashboard').then((m) => ({ default: m.CafeStaffDashboard }))
+);
+const CounterDashboard = lazy(() =>
+  import('./pages/CounterDashboard').then((m) => ({ default: m.CounterDashboard }))
+);
+
+const SPLASH_TOTAL_MS = 1300;
+const SPLASH_FADE_MS = 280;
+
+declare global {
+  interface Window {
+    __CARZ_SPLASH_START__?: number;
+  }
+}
+
+function RouteFallback() {
+  return <div className="app-viewport bg-[#0B0E14]" />;
+}
 
 function RoleAwareHomeRoute() {
   const { user, profile, loading } = useAuth();
-  if (loading) return null;
+  if (loading) return <RouteFallback />;
   if (!user) return <Navigate to="/auth" replace />;
 
   if (profile?.role === 'owner') {
-    return <OwnerDashboard />;
+    return (
+      <Suspense fallback={<RouteFallback />}>
+        <OwnerDashboard />
+      </Suspense>
+    );
   }
   if (profile?.role === 'sub_owner') {
-    return <SubOwnerDashboard />;
+    return (
+      <Suspense fallback={<RouteFallback />}>
+        <SubOwnerDashboard />
+      </Suspense>
+    );
   }
   if (profile?.role === 'cafe_staff') {
-    return <CafeStaffDashboard />;
+    return (
+      <Suspense fallback={<RouteFallback />}>
+        <CafeStaffDashboard />
+      </Suspense>
+    );
   }
   if (profile?.role === 'staff' || profile?.role === 'admin') {
-    return <CounterDashboard />;
+    return (
+      <Suspense fallback={<RouteFallback />}>
+        <CounterDashboard />
+      </Suspense>
+    );
   }
   return <CustomerApp />;
 }
 
 function PublicAuthRoute() {
   const { user, loading } = useAuth();
-  if (loading) return null;
+  if (loading) return <RouteFallback />;
   if (user) return <Navigate to="/" replace />;
   return <AuthPage />;
 }
 
-function AppSplashOverlay() {
+function BootSplashController() {
   const { loading } = useAuth();
-  const [minDurationElapsed, setMinDurationElapsed] = useState(false);
-  const [unmounted, setUnmounted] = useState(false);
 
   useEffect(() => {
-    const timer = window.setTimeout(() => {
-      setMinDurationElapsed(true);
-    }, SPLASH_DURATION_MS);
-    return () => window.clearTimeout(timer);
-  }, []);
+    if (loading) return;
 
-  const readyToExit = minDurationElapsed && !loading;
+    const el = document.getElementById('carz-boot-splash');
+    if (!el) return;
 
-  useEffect(() => {
-    if (!readyToExit) return;
-    const fadeTimer = window.setTimeout(() => {
-      setUnmounted(true);
-    }, SPLASH_FADE_MS);
-    return () => window.clearTimeout(fadeTimer);
-  }, [readyToExit]);
+    const startedAt =
+      typeof window.__CARZ_SPLASH_START__ === 'number'
+        ? window.__CARZ_SPLASH_START__
+        : 0;
+    const elapsed = performance.now() - startedAt;
+    const remaining = Math.max(0, SPLASH_TOTAL_MS - elapsed);
 
-  if (unmounted) return null;
-  return <SplashScreen exiting={readyToExit} />;
+    let removeTimer: number | undefined;
+    const exitTimer = window.setTimeout(() => {
+      el.classList.add('carz-boot-exit');
+      removeTimer = window.setTimeout(() => {
+        el.remove();
+      }, SPLASH_FADE_MS);
+    }, remaining);
+
+    return () => {
+      window.clearTimeout(exitTimer);
+      if (removeTimer !== undefined) window.clearTimeout(removeTimer);
+    };
+  }, [loading]);
+
+  return null;
 }
 
 export function App() {
   return (
     <AuthProvider>
-      <AppSplashOverlay />
+      <BootSplashController />
       <BrowserRouter>
         <Routes>
           <Route path="/" element={<RoleAwareHomeRoute />} />

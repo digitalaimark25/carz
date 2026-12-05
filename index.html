@@ -11,11 +11,12 @@
       name="description"
       content="كارز لغسيل وتلميع السيارات — 34 شارع الحجاز، مصر الجديدة (بجوار الميريلاند). احجز غسلتك وتابع الطابور لايف وكارت الولاء."
     />
-    <meta name="theme-color" content="#0B0E14" />
+    <meta name="theme-color" content="#090D16" />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <meta name="apple-mobile-web-app-title" content="Carz" />
+    <link rel="preload" as="image" href="/logo.png" />
     <link rel="icon" type="image/png" href="/logo.png" />
     <link rel="apple-touch-icon" href="/icon-192.png" />
     <link rel="manifest" href="/manifest.json" />
@@ -25,8 +26,188 @@
       href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;500;600;700;800;900&display=swap"
       rel="stylesheet"
     />
+    <style>
+      /* Instant 0ms boot splash — renders before JS bundle downloads so there is zero black screen */
+      #carz-boot-splash {
+        position: fixed;
+        inset: 0;
+        z-index: 9999;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        padding: 24px;
+        user-select: none;
+        background: radial-gradient(circle at 50% 42%, #131d31 0%, #090d16 62%, #060910 100%);
+        opacity: 1;
+        transition: opacity 280ms ease-out;
+      }
+      #carz-boot-splash.carz-boot-exit {
+        opacity: 0;
+        pointer-events: none;
+      }
+      .cb-stage-wrap {
+        position: relative;
+        width: 240px;
+        height: 112px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        direction: ltr;
+      }
+      .cb-halo {
+        position: absolute;
+        inset: -24px;
+        border-radius: 9999px;
+        filter: blur(28px);
+        background: radial-gradient(
+          circle,
+          rgba(220, 38, 38, 0.45) 0%,
+          rgba(56, 189, 248, 0.32) 48%,
+          rgba(9, 13, 22, 0) 75%
+        );
+        opacity: 0;
+        will-change: transform, opacity;
+        animation: cbHalo 0.8s ease-out 0.5s forwards;
+      }
+      .cb-stage {
+        position: relative;
+        width: 100%;
+        height: 100%;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        will-change: filter;
+        animation: cbGlow 0.8s ease-out 0.5s forwards;
+      }
+      .cb-logo {
+        position: absolute;
+        inset: 0;
+        margin: auto;
+        height: 92px;
+        width: auto;
+        object-fit: contain;
+        will-change: transform, opacity;
+      }
+      .cb-left {
+        -webkit-clip-path: inset(0 50% 0 0);
+        clip-path: inset(0 50% 0 0);
+        animation: cbLeft 0.5s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+      }
+      .cb-right {
+        -webkit-clip-path: inset(0 0 0 50%);
+        clip-path: inset(0 0 0 50%);
+        animation: cbRight 0.5s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+      }
+      .cb-brand {
+        margin-top: 14px;
+        font-family: "Cairo", system-ui, -apple-system, sans-serif;
+        font-size: 13px;
+        font-weight: 900;
+        letter-spacing: 0.22em;
+        color: rgba(255, 255, 255, 0.92);
+        text-transform: uppercase;
+      }
+      .cb-sub {
+        margin-top: 2px;
+        font-family: "Cairo", system-ui, -apple-system, sans-serif;
+        font-size: 11px;
+        font-weight: 500;
+        color: rgba(148, 163, 184, 0.82);
+        direction: ltr;
+      }
+      .cb-track {
+        margin-top: 28px;
+        width: 208px;
+        height: 6px;
+        border-radius: 9999px;
+        background: rgba(255, 255, 255, 0.1);
+        border: 1px solid rgba(255, 255, 255, 0.1);
+        overflow: hidden;
+        direction: ltr;
+      }
+      .cb-fill {
+        width: 100%;
+        height: 100%;
+        border-radius: 9999px;
+        background: linear-gradient(90deg, #dc2626 0%, #f87171 50%, #38bdf8 100%);
+        transform-origin: left center;
+        transform: scaleX(0);
+        will-change: transform;
+        animation: cbSweep 1.3s cubic-bezier(0.25, 0.8, 0.25, 1) forwards;
+      }
+      @keyframes cbLeft {
+        0% {
+          transform: translate3d(-70px, 0, 0);
+          opacity: 0;
+        }
+        100% {
+          transform: translate3d(0, 0, 0);
+          opacity: 1;
+        }
+      }
+      @keyframes cbRight {
+        0% {
+          transform: translate3d(70px, 0, 0);
+          opacity: 0;
+        }
+        100% {
+          transform: translate3d(0, 0, 0);
+          opacity: 1;
+        }
+      }
+      @keyframes cbGlow {
+        0% {
+          filter: drop-shadow(0 0 0 rgba(56, 189, 248, 0));
+        }
+        42% {
+          filter: drop-shadow(0 0 22px rgba(220, 38, 38, 0.72))
+            drop-shadow(0 0 38px rgba(56, 189, 248, 0.55));
+        }
+        100% {
+          filter: drop-shadow(0 0 10px rgba(56, 189, 248, 0.28));
+        }
+      }
+      @keyframes cbHalo {
+        0% {
+          transform: scale(0.55);
+          opacity: 0;
+        }
+        45% {
+          transform: scale(1.18);
+          opacity: 0.95;
+        }
+        100% {
+          transform: scale(1.02);
+          opacity: 0.45;
+        }
+      }
+      @keyframes cbSweep {
+        0% {
+          transform: scaleX(0);
+        }
+        100% {
+          transform: scaleX(1);
+        }
+      }
+    </style>
   </head>
   <body class="bg-[#0B0E14] text-white antialiased selection:bg-[#DC2626]/30 selection:text-white">
+    <div id="carz-boot-splash" aria-label="Loading Carz">
+      <div class="cb-stage-wrap">
+        <div class="cb-halo" aria-hidden="true"></div>
+        <div class="cb-stage">
+          <img src="/logo.png" alt="Carz" class="cb-logo cb-left" />
+          <img src="/logo.png" alt="" aria-hidden="true" class="cb-logo cb-right" />
+        </div>
+      </div>
+      <div class="cb-brand">CARZ • كارز</div>
+      <div class="cb-sub">Heliopolis Car Wash &amp; Lounge</div>
+      <div class="cb-track"><div class="cb-fill"></div></div>
+    </div>
+    <script>
+      window.__CARZ_SPLASH_START__ = performance.now();
+    </script>
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>

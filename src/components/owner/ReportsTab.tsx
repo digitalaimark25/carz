@@ -1,5 +1,4 @@
 import { useMemo, useState } from 'react';
-import * as XLSX from 'xlsx';
 import {
   Banknote,
   Calendar,
@@ -302,8 +301,9 @@ export function ReportsTab({ bookings, cafeOrders = [], loading }: ReportsTabPro
     };
   }, [bookings]);
 
-  // One-Click Excel (.xlsx) Export
-  const handleExportExcel = () => {
+  // One-Click Excel (.xlsx) Export (lazy-loaded so xlsx never blocks initial page load)
+  const handleExportExcel = async () => {
+    const XLSX = await import('xlsx');
     const sheetRows: Array<Array<string | number>> = [
       ['Carz Car Wash & Cafe — Daily Financial Report / التقرير اليومي'],
       ['Report Period / الفترة', reportPeriodLabel],

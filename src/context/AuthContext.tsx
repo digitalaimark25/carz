@@ -25,6 +25,42 @@ import { ensureServicesSeeded } from '../lib/seedServices';
 import type { UserProfile } from '../types';
 import { AuthContext, type SignUpInput } from './useAuth';
 
+const PROFILE_CACHE_PREFIX = 'carz_profile_v1_';
+
+function readCachedProfile(uid: string): UserProfile | null {
+  try {
+    const raw = window.localStorage.getItem(`${PROFILE_CACHE_PREFIX}${uid}`);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as UserProfile;
+    if (parsed && parsed.uid && parsed.role) return parsed;
+  } catch {
+    // Ignore storage errors
+  }
+  return null;
+}
+
+function writeCachedProfile(uid: string, profile: UserProfile): void {
+  try {
+    window.localStorage.setItem(
+      `${PROFILE_CACHE_PREFIX}${uid}`,
+      JSON.stringify({
+        uid: profile.uid,
+        full_name: profile.full_name,
+        phone: profile.phone,
+        car_info: profile.car_info,
+        stamps: profile.stamps,
+        free_washes: profile.free_washes,
+        role: profile.role,
+        staffSubRole: profile.staffSubRole ?? null,
+        subOwnerPermissions: profile.subOwnerPermissions ?? null,
+        created_at: null,
+      })
+    );
+  } catch {
+    // Ignore storage errors
+  }
+}
+
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [profile, setProfile] = useState<UserProfile | null>(null);
@@ -50,6 +86,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         setProfile(null);
         setLoading(false);
         return;
+      }
+
+      // Immediately hydrate cached profile if available so the app opens right at 1.3s
+      const cached = readCachedProfile(firebaseUser.uid);
+      if (cached) {
+        setProfile(cached);
+        setLoading(false);
       }
 
       // Retry seeding once authenticated in case Firestore rules require auth
@@ -82,7 +125,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
               data.subOwnerPermissions && typeof data.subOwnerPermissions === 'object'
                 ? (data.subOwnerPermissions as Record<string, unknown>)
                 : null;
-            setProfile({
+            const nextProfile: UserProfile = {
               uid: String(data.uid ?? firebaseUser.uid),
               full_name: String(data.full_name ?? ''),
               phone: String(data.phone ?? phoneFromEmail),
@@ -107,7 +150,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
                   }
                 : null,
               created_at: data.created_at ?? null,
-            });
+            };
+            writeCachedProfile(firebaseUser.uid, nextProfile);
+            setProfile(nextProfile);
             setLoading(false);
           } else if (!migrationAttempted) {
             migrationAttempted = true;
