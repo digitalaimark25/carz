@@ -14,6 +14,7 @@ import type { InventoryItem } from '../types';
 export interface CreateInventoryInput {
   name: string;
   quantity: number;
+  price: number;
   unit?: string;
   minThreshold?: number;
 }
@@ -23,6 +24,7 @@ export async function createInventoryItem(input: CreateInventoryInput): Promise<
   if (!name) throw new Error('EMPTY_NAME');
 
   const quantity = Math.max(0, Number.isFinite(input.quantity) ? input.quantity : 0);
+  const price = Math.max(0, Number.isFinite(input.price) ? input.price : 0);
   const unit = input.unit?.trim() || 'unit';
   const minThreshold =
     input.minThreshold !== undefined && Number.isFinite(input.minThreshold)
@@ -32,6 +34,7 @@ export async function createInventoryItem(input: CreateInventoryInput): Promise<
   await addDoc(collection(db, 'inventory'), {
     name,
     quantity,
+    price,
     unit,
     minThreshold,
     createdAt: serverTimestamp(),
@@ -43,6 +46,14 @@ export async function setInventoryQuantity(itemId: string, nextQuantity: number)
   const clamped = Math.max(0, Number.isFinite(nextQuantity) ? nextQuantity : 0);
   await updateDoc(doc(db, 'inventory', itemId), {
     quantity: clamped,
+    updatedAt: serverTimestamp(),
+  });
+}
+
+export async function setInventoryPrice(itemId: string, nextPrice: number): Promise<void> {
+  const clamped = Math.max(0, Number.isFinite(nextPrice) ? nextPrice : 0);
+  await updateDoc(doc(db, 'inventory', itemId), {
+    price: clamped,
     updatedAt: serverTimestamp(),
   });
 }
@@ -63,10 +74,14 @@ export function useInventory(enabled = true) {
       (snapshot) => {
         const list: InventoryItem[] = snapshot.docs.map((d) => {
           const data = d.data();
+          const rawPrice =
+            typeof data.price === 'number' ? data.price : Number(data.price ?? 0);
           return {
             id: d.id,
             name: String(data.name ?? ''),
-            quantity: typeof data.quantity === 'number' ? data.quantity : Number(data.quantity ?? 0),
+            quantity:
+              typeof data.quantity === 'number' ? data.quantity : Number(data.quantity ?? 0),
+            price: Number.isFinite(rawPrice) ? Math.max(0, rawPrice) : 0,
             unit: String(data.unit ?? 'unit'),
             minThreshold:
               typeof data.minThreshold === 'number'
@@ -104,10 +119,16 @@ export function useInventory(enabled = true) {
     [items]
   );
 
+  const totalInventoryValue = useMemo(
+    () => items.reduce((sum, item) => sum + item.quantity * item.price, 0),
+    [items]
+  );
+
   return {
     items,
     totalCount: items.length,
     lowStockCount,
+    totalInventoryValue,
     loading: enabled && !loaded,
   };
 }

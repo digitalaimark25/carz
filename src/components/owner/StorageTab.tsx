@@ -1,10 +1,12 @@
-import { useState, type FormEvent } from 'react';
+import { useMemo, useState, type FormEvent } from 'react';
 import {
   AlertTriangle,
+  Banknote,
   Check,
   Loader2,
   Minus,
   Package,
+  Pencil,
   Plus,
   Trash2,
   X,
@@ -13,6 +15,7 @@ import { BilingualLabel } from '../BilingualLabel';
 import {
   createInventoryItem,
   deleteInventoryItem,
+  setInventoryPrice,
   setInventoryQuantity,
 } from '../../hooks/useInventory';
 import type { BilingualMessage, InventoryItem } from '../../types';
@@ -34,16 +37,24 @@ export function StorageTab({ items, lowStockCount, loading }: StorageTabProps) {
   const [formOpen, setFormOpen] = useState(false);
   const [name, setName] = useState('');
   const [quantity, setQuantity] = useState('10');
+  const [price, setPrice] = useState('');
   const [unit, setUnit] = useState('Liters');
   const [minThreshold, setMinThreshold] = useState('2');
   const [submitting, setSubmitting] = useState(false);
   const [formError, setFormError] = useState<BilingualMessage | null>(null);
 
-  // Per-item busy, inline quantity editing, and delete confirmation states
+  // Per-item busy, inline quantity/price editing, and delete confirmation states
   const [busyId, setBusyId] = useState<string | null>(null);
   const [editingQtyId, setEditingQtyId] = useState<string | null>(null);
   const [editingQtyValue, setEditingQtyValue] = useState('');
+  const [editingPriceId, setEditingPriceId] = useState<string | null>(null);
+  const [editingPriceValue, setEditingPriceValue] = useState('');
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+
+  const totalInventoryValue = useMemo(
+    () => items.reduce((sum, item) => sum + item.quantity * item.price, 0),
+    [items]
+  );
 
   const handleAddSubmit = async (e: FormEvent) => {
     e.preventDefault();
@@ -60,6 +71,15 @@ export function StorageTab({ items, lowStockCount, loading }: StorageTabProps) {
       return;
     }
 
+    const parsedPrice = Number(price);
+    if (price.trim() === '' || !Number.isFinite(parsedPrice) || parsedPrice < 0) {
+      setFormError({
+        ar: 'اكتب سعر الوحدة بالجنيه (0 أو أكثر)',
+        en: 'Enter a valid unit price in EGP (0 or more)',
+      });
+      return;
+    }
+
     const parsedThreshold = minThreshold.trim() === '' ? 2 : Number(minThreshold);
 
     setSubmitting(true);
@@ -67,11 +87,13 @@ export function StorageTab({ items, lowStockCount, loading }: StorageTabProps) {
       await createInventoryItem({
         name: name.trim(),
         quantity: parsedQty,
+        price: Math.round(parsedPrice * 100) / 100,
         unit: unit.trim() || 'unit',
         minThreshold: Number.isFinite(parsedThreshold) ? Math.max(0, parsedThreshold) : 2,
       });
       setName('');
       setQuantity('10');
+      setPrice('');
       setUnit('Liters');
       setMinThreshold('2');
       setFormOpen(false);
@@ -98,13 +120,14 @@ export function StorageTab({ items, lowStockCount, loading }: StorageTabProps) {
     }
   };
 
-  const startInlineEdit = (item: InventoryItem) => {
+  const startInlineEditQty = (item: InventoryItem) => {
     setEditingQtyId(item.id);
     setEditingQtyValue(String(item.quantity));
+    setEditingPriceId(null);
     setConfirmDeleteId(null);
   };
 
-  const saveInlineEdit = async (item: InventoryItem) => {
+  const saveInlineEditQty = async (item: InventoryItem) => {
     const parsed = Number(editingQtyValue);
     setEditingQtyId(null);
     if (!Number.isFinite(parsed) || parsed < 0 || parsed === item.quantity) return;
@@ -114,6 +137,35 @@ export function StorageTab({ items, lowStockCount, loading }: StorageTabProps) {
       await setInventoryQuantity(item.id, parsed);
     } catch (err) {
       console.error('[Carz Inventory] Failed saving custom quantity:', err);
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const startInlineEditPrice = (item: InventoryItem) => {
+    setEditingPriceId(item.id);
+    setEditingPriceValue(String(item.price));
+    setEditingQtyId(null);
+    setConfirmDeleteId(null);
+  };
+
+  const saveInlineEditPrice = async (item: InventoryItem) => {
+    const parsed = Number(editingPriceValue);
+    setEditingPriceId(null);
+    if (
+      editingPriceValue.trim() === '' ||
+      !Number.isFinite(parsed) ||
+      parsed < 0 ||
+      parsed === item.price
+    ) {
+      return;
+    }
+
+    setBusyId(item.id);
+    try {
+      await setInventoryPrice(item.id, Math.round(parsed * 100) / 100);
+    } catch (err) {
+      console.error('[Carz Inventory] Failed saving unit price:', err);
     } finally {
       setBusyId(null);
     }
@@ -168,6 +220,42 @@ export function StorageTab({ items, lowStockCount, loading }: StorageTabProps) {
         </button>
       </div>
 
+      {/* Storage Summary Header: Total Inventory Value & Tracked Materials */}
+      <section className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <div className="rounded-2xl p-4 bg-[#10221D] border border-[#10B981]/45 flex items-center justify-between gap-3">
+          <div className="flex flex-col gap-1">
+            <BilingualLabel
+              ar="إجمالي قيمة المخزون"
+              en="Total Inventory Value"
+              size="sm"
+              arClassName="text-[#10B981]"
+            />
+            <span className="ltr-num text-[26px] font-black text-white leading-tight mt-0.5">
+              {Math.round(totalInventoryValue).toLocaleString('en-US')}{' '}
+              <span className="text-[13px] font-bold text-[#10B981]">EGP</span>
+            </span>
+          </div>
+          <div className="w-11 h-11 rounded-xl bg-[#10B981]/20 border border-[#10B981]/40 text-[#10B981] flex items-center justify-center shrink-0">
+            <Banknote className="w-5 h-5" />
+          </div>
+        </div>
+
+        <div className="carz-card rounded-2xl p-4 flex items-center justify-between gap-3">
+          <div className="flex flex-col gap-1">
+            <BilingualLabel ar="الخامات المسجلة" en="Tracked Materials" size="sm" />
+            <span className="ltr-num text-[26px] font-black text-white leading-tight mt-0.5">
+              {items.length}{' '}
+              <span className="text-[13px] font-bold text-[#94A3B8]">
+                {items.length === 1 ? 'Item' : 'Items'}
+              </span>
+            </span>
+          </div>
+          <div className="w-11 h-11 rounded-xl bg-[#38BDF8]/15 border border-[#38BDF8]/35 text-[#38BDF8] flex items-center justify-center shrink-0">
+            <Package className="w-5 h-5" />
+          </div>
+        </div>
+      </section>
+
       {/* Add New Material Form */}
       {formOpen && (
         <form
@@ -191,7 +279,7 @@ export function StorageTab({ items, lowStockCount, loading }: StorageTabProps) {
             />
           </div>
 
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <div className="flex flex-col gap-1.5">
               <label htmlFor="inv-qty">
                 <BilingualLabel ar="الكمية *" en="Quantity" size="xs" />
@@ -207,6 +295,25 @@ export function StorageTab({ items, lowStockCount, loading }: StorageTabProps) {
                 value={quantity}
                 onChange={(e) => setQuantity(e.target.value)}
                 placeholder="10"
+                className="carz-input ltr-num w-full rounded-xl px-3.5 py-2.5 text-[16px] font-bold text-left"
+              />
+            </div>
+
+            <div className="flex flex-col gap-1.5">
+              <label htmlFor="inv-price">
+                <BilingualLabel ar="سعر الوحدة (جنيه) *" en="Unit Price (EGP)" size="xs" />
+              </label>
+              <input
+                id="inv-price"
+                type="number"
+                required
+                min={0}
+                step="any"
+                inputMode="decimal"
+                dir="ltr"
+                value={price}
+                onChange={(e) => setPrice(e.target.value)}
+                placeholder="150"
                 className="carz-input ltr-num w-full rounded-xl px-3.5 py-2.5 text-[16px] font-bold text-left"
               />
             </div>
@@ -306,13 +413,6 @@ export function StorageTab({ items, lowStockCount, loading }: StorageTabProps) {
 
       {/* Saved Items List */}
       <section className="flex flex-col gap-3">
-        <div className="flex items-center justify-between">
-          <BilingualLabel ar="الخامات المسجلة" en="Tracked Materials" size="md" />
-          <span className="ltr-num text-[12px] font-bold text-[#38BDF8]">
-            {items.length} {items.length === 1 ? 'Item' : 'Items'}
-          </span>
-        </div>
-
         {loading ? (
           <div className="carz-card rounded-2xl p-10 flex items-center justify-center">
             <Loader2 className="w-6 h-6 animate-spin text-[#38BDF8]" />
@@ -348,7 +448,9 @@ export function StorageTab({ items, lowStockCount, loading }: StorageTabProps) {
               const isLow = item.quantity <= item.minThreshold;
               const isBusy = busyId === item.id;
               const isEditingQty = editingQtyId === item.id;
+              const isEditingPrice = editingPriceId === item.id;
               const isConfirmingDelete = confirmDeleteId === item.id;
+              const itemTotalValue = Math.round(item.quantity * item.price * 100) / 100;
 
               return (
                 <article
@@ -391,6 +493,7 @@ export function StorageTab({ items, lowStockCount, loading }: StorageTabProps) {
                           onClick={() => {
                             setConfirmDeleteId(item.id);
                             setEditingQtyId(null);
+                            setEditingPriceId(null);
                           }}
                           aria-label={`Delete ${item.name}`}
                           className="w-8 h-8 rounded-lg bg-[#0B0E14] border border-[#263042] hover:border-[#DC2626]/60 text-[#94A3B8] hover:text-red-400 flex items-center justify-center cursor-pointer"
@@ -398,6 +501,68 @@ export function StorageTab({ items, lowStockCount, loading }: StorageTabProps) {
                           <Trash2 className="w-4 h-4" />
                         </button>
                       )}
+                    </div>
+                  </div>
+
+                  {/* Unit Price (Inline Editable) + Total Stock Value Row */}
+                  <div className="grid grid-cols-2 gap-2 rounded-xl bg-[#0B0E14]/90 border border-[#263042] p-2.5">
+                    <div className="flex flex-col gap-1 min-w-0">
+                      <span className="text-[10.5px] font-bold text-[#94A3B8]">
+                        سعر الوحدة • Unit Price
+                      </span>
+                      {isEditingPrice ? (
+                        <div className="flex items-center gap-1">
+                          <input
+                            type="number"
+                            min={0}
+                            step="any"
+                            inputMode="decimal"
+                            dir="ltr"
+                            autoFocus
+                            value={editingPriceValue}
+                            onChange={(e) => setEditingPriceValue(e.target.value)}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter') {
+                                e.preventDefault();
+                                void saveInlineEditPrice(item);
+                              } else if (e.key === 'Escape') {
+                                setEditingPriceId(null);
+                              }
+                            }}
+                            className="carz-input ltr-num w-full min-w-0 h-8 rounded-lg px-2 text-[14px] font-black"
+                          />
+                          <button
+                            type="button"
+                            onClick={() => void saveInlineEditPrice(item)}
+                            aria-label="Save unit price"
+                            className="w-8 h-8 rounded-lg bg-[#10B981] text-[#0B0E14] flex items-center justify-center shrink-0 cursor-pointer"
+                          >
+                            <Check className="w-4 h-4 stroke-[3]" />
+                          </button>
+                        </div>
+                      ) : (
+                        <button
+                          id={`inv-price-${item.id}`}
+                          type="button"
+                          onClick={() => startInlineEditPrice(item)}
+                          title="Tap to edit unit price"
+                          className="inline-flex items-center gap-1.5 text-start group cursor-pointer"
+                        >
+                          <span className="ltr-num text-[14px] font-extrabold text-white group-hover:text-[#38BDF8] transition-colors truncate">
+                            {item.price.toLocaleString('en-US')} EGP / {item.unit}
+                          </span>
+                          <Pencil className="w-3 h-3 text-[#94A3B8] group-hover:text-[#38BDF8] shrink-0" />
+                        </button>
+                      )}
+                    </div>
+
+                    <div className="flex flex-col gap-1 items-end text-end border-r border-[#263042] pr-2.5">
+                      <span className="text-[10.5px] font-bold text-[#94A3B8]">
+                        إجمالي القيمة • Stock Value
+                      </span>
+                      <span className="ltr-num text-[15px] font-black text-[#10B981]">
+                        {itemTotalValue.toLocaleString('en-US')} EGP
+                      </span>
                     </div>
                   </div>
 
@@ -458,7 +623,7 @@ export function StorageTab({ items, lowStockCount, loading }: StorageTabProps) {
                             onKeyDown={(e) => {
                               if (e.key === 'Enter') {
                                 e.preventDefault();
-                                void saveInlineEdit(item);
+                                void saveInlineEditQty(item);
                               } else if (e.key === 'Escape') {
                                 setEditingQtyId(null);
                               }
@@ -467,7 +632,7 @@ export function StorageTab({ items, lowStockCount, loading }: StorageTabProps) {
                           />
                           <button
                             type="button"
-                            onClick={() => void saveInlineEdit(item)}
+                            onClick={() => void saveInlineEditQty(item)}
                             aria-label="Save quantity"
                             className="w-11 h-12 rounded-xl bg-[#10B981] text-[#0B0E14] flex items-center justify-center shrink-0 cursor-pointer"
                           >
@@ -478,7 +643,7 @@ export function StorageTab({ items, lowStockCount, loading }: StorageTabProps) {
                         <button
                           id={`inv-qty-${item.id}`}
                           type="button"
-                          onClick={() => startInlineEdit(item)}
+                          onClick={() => startInlineEditQty(item)}
                           title="Tap to edit quantity"
                           className={`flex-1 h-12 rounded-xl border flex flex-col items-center justify-center transition-colors cursor-pointer ${
                             isLow
@@ -497,7 +662,10 @@ export function StorageTab({ items, lowStockCount, loading }: StorageTabProps) {
                               item.quantity
                             )}
                           </span>
-                          <span dir="ltr" className="text-[9.5px] font-semibold text-[#94A3B8]/80 mt-0.5">
+                          <span
+                            dir="ltr"
+                            className="text-[9.5px] font-semibold text-[#94A3B8]/80 mt-0.5"
+                          >
                             {item.unit} • tap to edit
                           </span>
                         </button>
