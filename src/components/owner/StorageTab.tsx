@@ -2,13 +2,16 @@ import { useMemo, useState, type FormEvent } from 'react';
 import {
   AlertTriangle,
   Banknote,
+  Box,
   Check,
+  Droplets,
   Loader2,
   Minus,
   Package,
   Pencil,
   Plus,
   Trash2,
+  Wind,
   X,
 } from 'lucide-react';
 import { BilingualLabel } from '../BilingualLabel';
@@ -26,15 +29,68 @@ interface StorageTabProps {
   loading: boolean;
 }
 
-const UNIT_PRESETS: Array<{ value: string; ar: string; en: string }> = [
-  { value: 'Liters', ar: 'لتر', en: 'Liters' },
-  { value: 'Bottles', ar: 'عبوة', en: 'Bottles' },
-  { value: 'Pieces', ar: 'قطعة', en: 'Pieces' },
-  { value: 'Gallons', ar: 'جالون', en: 'Gallons' },
-];
+type MaterialType = 'liquid' | 'solid' | 'gas';
+
+const MATERIAL_TYPE_CONFIG: Record<
+  MaterialType,
+  {
+    ar: string;
+    en: string;
+    icon: typeof Droplets;
+    defaultUnit: string;
+    presets: Array<{ value: string; ar: string; en: string }>;
+  }
+> = {
+  liquid: {
+    ar: 'سائل',
+    en: 'Liquid',
+    icon: Droplets,
+    defaultUnit: 'Liters',
+    presets: [
+      { value: 'Liters', ar: 'لتر', en: 'Liters' },
+      { value: 'Bottles', ar: 'عبوة', en: 'Bottles' },
+    ],
+  },
+  solid: {
+    ar: 'صلب / قطع',
+    en: 'Solid / Pieces',
+    icon: Box,
+    defaultUnit: 'Pieces',
+    presets: [
+      { value: 'Pieces', ar: 'قطعة', en: 'Pieces' },
+      { value: 'Kg', ar: 'كيلو', en: 'Kg' },
+      { value: 'Boxes', ar: 'علبة', en: 'Boxes' },
+      { value: 'Packs', ar: 'عبوة', en: 'Packs' },
+    ],
+  },
+  gas: {
+    ar: 'غاز',
+    en: 'Gas',
+    icon: Wind,
+    defaultUnit: 'Cylinders',
+    presets: [
+      { value: 'Cylinders', ar: 'أسطوانة', en: 'Cylinders' },
+      { value: 'Kg', ar: 'كيلو', en: 'Kg' },
+      { value: 'Liters', ar: 'لتر', en: 'Liters' },
+    ],
+  },
+};
+
+function getArabicUnitLabel(unit: string): string {
+  const normalized = unit.trim().toLowerCase();
+  if (normalized === 'liters' || normalized === 'liter') return 'لتر';
+  if (normalized === 'bottles' || normalized === 'bottle') return 'عبوة';
+  if (normalized === 'pieces' || normalized === 'piece') return 'قطعة';
+  if (normalized === 'kg' || normalized === 'kilograms') return 'كيلو';
+  if (normalized === 'boxes' || normalized === 'box') return 'علبة';
+  if (normalized === 'packs' || normalized === 'pack') return 'عبوة';
+  if (normalized === 'cylinders' || normalized === 'cylinder') return 'أسطوانة';
+  return unit.trim() || 'وحدة';
+}
 
 export function StorageTab({ items, lowStockCount, loading }: StorageTabProps) {
   const [formOpen, setFormOpen] = useState(false);
+  const [materialType, setMaterialType] = useState<MaterialType>('liquid');
   const [name, setName] = useState('');
   const [quantity, setQuantity] = useState('10');
   const [totalPriceInput, setTotalPriceInput] = useState('');
@@ -297,10 +353,88 @@ export function StorageTab({ items, lowStockCount, loading }: StorageTabProps) {
             />
           </div>
 
+          {/* Material Type Selector: Liquid / Solid & Pieces / Gas */}
+          <div className="flex flex-col gap-2">
+            <BilingualLabel ar="نوع الصنف *" en="Material Type" size="xs" />
+            <div className="grid grid-cols-3 gap-2">
+              {(['liquid', 'solid', 'gas'] as const).map((typeKey) => {
+                const cfg = MATERIAL_TYPE_CONFIG[typeKey];
+                const Icon = cfg.icon;
+                const active = materialType === typeKey;
+                return (
+                  <button
+                    key={typeKey}
+                    id={`inv-type-${typeKey}`}
+                    type="button"
+                    onClick={() => {
+                      setMaterialType(typeKey);
+                      setUnit(cfg.defaultUnit);
+                    }}
+                    className={`rounded-xl py-2.5 px-2 border flex flex-col items-center justify-center gap-1 transition-all cursor-pointer ${
+                      active
+                        ? 'bg-[#38BDF8]/18 border-[#38BDF8] text-[#38BDF8]'
+                        : 'bg-[#0B0E14] border-[#263042] text-[#94A3B8] hover:border-[#36455E]'
+                    }`}
+                  >
+                    <Icon className="w-4 h-4" />
+                    <BilingualLabel
+                      ar={cfg.ar}
+                      en={cfg.en}
+                      size="xs"
+                      align="center"
+                      arClassName={active ? 'text-[#38BDF8]' : 'text-white'}
+                    />
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Unit Quick-Select Pills for Selected Type + Custom Unit Input */}
+          <div className="flex flex-col gap-2">
+            <label htmlFor="inv-unit">
+              <BilingualLabel ar="وحدة القياس" en="Measurement Unit" size="xs" />
+            </label>
+            <div className="flex flex-wrap gap-1.5">
+              {MATERIAL_TYPE_CONFIG[materialType].presets.map((preset) => {
+                const selected = unit.toLowerCase() === preset.value.toLowerCase();
+                return (
+                  <button
+                    key={preset.value}
+                    type="button"
+                    onClick={() => setUnit(preset.value)}
+                    className={`rounded-xl px-3 py-1.5 border text-[12px] font-bold transition-colors cursor-pointer ${
+                      selected
+                        ? 'bg-[#38BDF8]/18 border-[#38BDF8] text-[#38BDF8]'
+                        : 'bg-[#0B0E14] border-[#263042] text-[#CBD5E1] hover:border-[#36455E]'
+                    }`}
+                  >
+                    {preset.ar}{' '}
+                    <span dir="ltr" className="opacity-70 text-[10px]">
+                      / {preset.en}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+            <input
+              id="inv-unit"
+              type="text"
+              value={unit}
+              onChange={(e) => setUnit(e.target.value)}
+              placeholder="Liters / لتر"
+              className="carz-input w-full rounded-xl px-3.5 py-2 text-[15px] font-medium"
+            />
+          </div>
+
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <div className="flex flex-col gap-1.5">
               <label htmlFor="inv-qty">
-                <BilingualLabel ar="الكمية *" en="Quantity" size="xs" />
+                <BilingualLabel
+                  ar={`الكمية (${getArabicUnitLabel(unit)}) *`}
+                  en={`Quantity (${unit.trim() || 'unit'})`}
+                  size="xs"
+                />
               </label>
               <input
                 id="inv-qty"
@@ -339,7 +473,7 @@ export function StorageTab({ items, lowStockCount, loading }: StorageTabProps) {
             <div className="flex flex-col gap-1.5">
               <label htmlFor="inv-threshold">
                 <BilingualLabel
-                  ar="تنبيه انخفاض المخزون عند"
+                  ar={`تنبيه انخفاض عند (${getArabicUnitLabel(unit)})`}
                   en="Low-Stock Alert At"
                   size="xs"
                 />
@@ -359,57 +493,20 @@ export function StorageTab({ items, lowStockCount, loading }: StorageTabProps) {
             </div>
           </div>
 
-          {/* Live Calculated Unit / Liter Price Preview */}
+          {/* Live Calculated Unit Price Preview */}
           {previewUnitPrice !== null && (
             <div className="rounded-xl bg-[#10221D] border border-[#10B981]/45 px-3.5 py-2.5 flex items-center justify-between gap-2">
               <BilingualLabel
-                ar="سعر الوحدة المحسوب تلقائياً"
-                en="Calculated Unit Price"
+                ar={`سعر الـ ${getArabicUnitLabel(unit)} المحسوب تلقائياً`}
+                en={`Calculated Price per ${unit.trim() || 'unit'}`}
                 size="xs"
                 arClassName="text-[#10B981]"
               />
               <span className="ltr-num text-[15px] font-black text-white">
-                {previewUnitPrice.toLocaleString('en-US')} EGP / {unit.trim() || 'unit'}
+                {previewUnitPrice.toLocaleString('en-US')} EGP / {getArabicUnitLabel(unit)}
               </span>
             </div>
           )}
-
-          {/* Unit Input + Quick-Select Pills */}
-          <div className="flex flex-col gap-2">
-            <label htmlFor="inv-unit">
-              <BilingualLabel ar="الوحدة" en="Unit (default: unit)" size="xs" />
-            </label>
-            <div className="flex flex-wrap gap-1.5">
-              {UNIT_PRESETS.map((preset) => {
-                const selected = unit.toLowerCase() === preset.value.toLowerCase();
-                return (
-                  <button
-                    key={preset.value}
-                    type="button"
-                    onClick={() => setUnit(preset.value)}
-                    className={`rounded-xl px-3 py-1.5 border text-[12px] font-bold transition-colors cursor-pointer ${
-                      selected
-                        ? 'bg-[#38BDF8]/18 border-[#38BDF8] text-[#38BDF8]'
-                        : 'bg-[#0B0E14] border-[#263042] text-[#CBD5E1] hover:border-[#36455E]'
-                    }`}
-                  >
-                    {preset.ar}{' '}
-                    <span dir="ltr" className="opacity-70 text-[10px]">
-                      / {preset.en}
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
-            <input
-              id="inv-unit"
-              type="text"
-              value={unit}
-              onChange={(e) => setUnit(e.target.value)}
-              placeholder="Liters / لتر"
-              className="carz-input w-full rounded-xl px-3.5 py-2 text-[15px] font-medium"
-            />
-          </div>
 
           {formError && (
             <div className="rounded-xl bg-[#DC2626]/12 border border-[#DC2626]/40 px-3.5 py-2.5">
