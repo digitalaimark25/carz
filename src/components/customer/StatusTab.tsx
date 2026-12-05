@@ -90,6 +90,10 @@ export function StatusTab({
       )
     : null;
 
+  const cafeWashBillTotal = bookingCafeOrders
+    .filter((o) => o.paymentOption === 'add_to_wash_bill')
+    .reduce((sum, o) => sum + o.totalAmount, 0);
+
   return (
     <div className="flex flex-col gap-5">
       <div className="flex items-center justify-between">
@@ -198,9 +202,16 @@ export function StatusTab({
                   en={activeBooking.service_name_en}
                   size="md"
                 />
-                <span className="ltr-num text-[17px] font-black text-white shrink-0">
-                  {activeBooking.total_price} EGP
-                </span>
+                <div className="text-end shrink-0">
+                  <span className="ltr-num text-[17px] font-black text-white block leading-tight">
+                    {activeBooking.total_price + cafeWashBillTotal} EGP
+                  </span>
+                  {cafeWashBillTotal > 0 && (
+                    <span className="ltr-num text-[10.5px] font-bold text-amber-300 block">
+                      +{cafeWashBillTotal} كافيه
+                    </span>
+                  )}
+                </div>
               </div>
 
               {activeBooking.addons.length > 0 && (
@@ -244,7 +255,10 @@ export function StatusTab({
 
           {/* 3-Option Pickup Payment Flow (activates when vehicle is Ready for Pickup) */}
           {activeBooking.status === 'ready' && (
-            <PickupPaymentCard booking={activeBooking} />
+            <PickupPaymentCard
+              booking={activeBooking}
+              cafeWashBillTotal={cafeWashBillTotal}
+            />
           )}
 
           {/* Bold 3-Step Live Progress Tracker */}

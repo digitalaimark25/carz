@@ -45,10 +45,10 @@ service cloud.firestore {
       allow delete: if isSignedIn() && (phoneId == request.auth.uid || isOwner());
     }
 
-    // Services collection (customers read, owner manages, initial seed allowed)
+    // Services collection (everyone can read menu, only owner can modify)
     match /services/{serviceId} {
       allow read: if true;
-      allow write: if isOwner() || isSignedIn();
+      allow write: if isOwner();
     }
 
     // Bookings collection (customers create/read/update own, staff & owner manage all)

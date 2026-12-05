@@ -27,6 +27,7 @@ import type { BilingualMessage, Booking, PaymentMethod } from '../../types';
 
 interface PickupPaymentCardProps {
   booking: Booking;
+  cafeWashBillTotal?: number;
 }
 
 const METHOD_TILES: Array<{
@@ -40,7 +41,10 @@ const METHOD_TILES: Array<{
   { id: 'vodafone_cash', ar: 'فودافون كاش', en: 'Vodafone Cash', icon: Wallet },
 ];
 
-export function PickupPaymentCard({ booking }: PickupPaymentCardProps) {
+export function PickupPaymentCard({
+  booking,
+  cafeWashBillTotal = 0,
+}: PickupPaymentCardProps) {
   const [selectedMethod, setSelectedMethod] = useState<PaymentMethod>(
     booking.paymentMethod || 'cash'
   );
@@ -53,9 +57,10 @@ export function PickupPaymentCard({ booking }: PickupPaymentCardProps) {
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const payStatus = booking.paymentStatus ?? 'unpaid';
+  const finalAmountDue = booking.total_price + Math.max(0, cafeWashBillTotal);
 
-  // Free wash with 0 EGP due -> no payment needed
-  if (booking.total_price <= 0) {
+  // Free wash with 0 EGP due and no cafe bill -> no payment needed
+  if (finalAmountDue <= 0) {
     return (
       <section className="rounded-2xl p-4 bg-[#10221D] border border-[#10B981]/45 flex items-center gap-3">
         <div className="w-10 h-10 rounded-xl bg-[#10B981]/20 text-[#10B981] flex items-center justify-center shrink-0">
@@ -93,7 +98,7 @@ export function PickupPaymentCard({ booking }: PickupPaymentCardProps) {
           />
         </div>
         <span className="ltr-num text-[16px] font-black text-white shrink-0">
-          {booking.total_price} EGP
+          {finalAmountDue} EGP
         </span>
       </section>
     );
@@ -141,7 +146,7 @@ export function PickupPaymentCard({ booking }: PickupPaymentCardProps) {
             </div>
             <BilingualLabel
               ar="تم اختيار الدفع كاش عند الاستلام"
-              en={`Cash Selected • Pay ${booking.total_price} EGP at Pickup`}
+              en={`Cash Selected • Pay ${finalAmountDue} EGP at Pickup`}
               size="sm"
               arClassName="text-amber-300"
             />
@@ -232,10 +237,17 @@ export function PickupPaymentCard({ booking }: PickupPaymentCardProps) {
     >
       {/* Header + Amount Due */}
       <div className="flex items-center justify-between gap-3">
-        <BilingualLabel ar="طريقة الدفع" en="Payment Method" size="md" />
-        <div className="rounded-xl bg-[#0B0E14] border border-[#263042] px-3 py-1.5 text-end">
+        <div className="flex flex-col gap-0.5">
+          <BilingualLabel ar="طريقة الدفع" en="Payment Method" size="md" />
+          {cafeWashBillTotal > 0 && (
+            <span className="ltr-num text-[11px] font-bold text-amber-300">
+              غسيل {booking.total_price} + كافيه {cafeWashBillTotal} EGP
+            </span>
+          )}
+        </div>
+        <div className="rounded-xl bg-[#0B0E14] border border-[#263042] px-3 py-1.5 text-end shrink-0">
           <span className="ltr-num text-[18px] font-black text-[#10B981] block leading-none">
-            {booking.total_price} EGP
+            {finalAmountDue} EGP
           </span>
           <span dir="ltr" className="text-[10px] font-semibold text-[#94A3B8]/80">
             Total Due
