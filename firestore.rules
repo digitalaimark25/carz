@@ -33,8 +33,15 @@ service cloud.firestore {
     // Users collection (keyed by sanitized phone number)
     match /users/{phoneId} {
       allow read: if isSignedIn() && (phoneId == phoneFromAuth() || isStaffOrOwner());
-      allow create: if isSignedIn() && (phoneId == phoneFromAuth() || isOwner());
-      allow update: if isSignedIn() && (phoneId == phoneFromAuth() || isStaffOrOwner());
+      allow create: if isSignedIn() && (
+        (phoneId == phoneFromAuth() && (!('role' in request.resource.data) || request.resource.data.role == 'customer'))
+        || isOwner()
+      );
+      allow update: if isSignedIn() && (
+        (isOwner() && (resource.data.role != 'owner' || request.resource.data.role == 'owner'))
+        || (phoneId == phoneFromAuth() && request.resource.data.role == resource.data.role)
+        || (isStaffOrOwner() && request.resource.data.role == resource.data.role)
+      );
       allow delete: if isSignedIn() && (phoneId == request.auth.uid || isOwner());
     }
 

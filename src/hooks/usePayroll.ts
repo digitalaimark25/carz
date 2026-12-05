@@ -232,7 +232,10 @@ export function usePayroll(enabled = true) {
       }
     );
 
-    const staffQuery = query(collection(db, 'users'), where('role', '==', 'staff'));
+    const staffQuery = query(
+      collection(db, 'users'),
+      where('role', 'in', ['staff', 'cafe_staff'])
+    );
     const unsubStaff = onSnapshot(
       staffQuery,
       (snap) => {

@@ -9,6 +9,7 @@ import {
   Package,
   SlidersHorizontal,
   Tag,
+  UserCog,
   Wrench,
   X,
 } from 'lucide-react';
@@ -22,6 +23,7 @@ import { PayrollTab } from '../components/owner/PayrollTab';
 import { ReportsTab } from '../components/owner/ReportsTab';
 import { ServicesTab } from '../components/owner/ServicesTab';
 import { StorageTab } from '../components/owner/StorageTab';
+import { TeamRolesTab } from '../components/owner/TeamRolesTab';
 import { useAuth } from '../context/useAuth';
 import { useAllBookings } from '../hooks/useBookings';
 import { useCafeMenu, useCafeOrders } from '../hooks/useCafe';
@@ -33,11 +35,13 @@ import {
 import { useInventory } from '../hooks/useInventory';
 import { usePayroll } from '../hooks/usePayroll';
 import { useServices } from '../hooks/useServices';
+import { useTeamRoles } from '../hooks/useTeamRoles';
 
 type OwnerTab =
   | 'queue'
   | 'reports'
   | 'cafe'
+  | 'team'
   | 'storage'
   | 'maintenance'
   | 'payroll'
@@ -53,6 +57,7 @@ const OWNER_TABS: Array<{
   { id: 'queue', ar: 'الطابور', en: 'Queue', icon: Car },
   { id: 'reports', ar: 'التقارير', en: 'Reports', icon: BarChart3 },
   { id: 'cafe', ar: 'الكافيه', en: 'Cafe', icon: Coffee },
+  { id: 'team', ar: 'الفريق', en: 'Team', icon: UserCog },
   { id: 'storage', ar: 'المخزون', en: 'Storage', icon: Package },
   { id: 'maintenance', ar: 'الصيانة', en: 'Maint.', icon: Wrench },
   { id: 'payroll', ar: 'الرواتب', en: 'Payroll', icon: Banknote },
@@ -111,6 +116,14 @@ export function OwnerDashboard() {
   } = useCafeMenu(true);
 
   const { orders: cafeOrders } = useCafeOrders(true);
+
+  const {
+    users: allManagedUsers,
+    washStaff,
+    cafeStaff,
+    activeTeamCount,
+    loading: teamLoading,
+  } = useTeamRoles(true);
 
   const pendingPaymentsCount = bookings.filter(
     (b) => b.paymentStatus === 'pending_verification'
@@ -275,6 +288,15 @@ export function OwnerDashboard() {
             />
           )}
 
+          {activeTab === 'team' && (
+            <TeamRolesTab
+              users={allManagedUsers}
+              washStaff={washStaff}
+              cafeStaff={cafeStaff}
+              loading={teamLoading}
+            />
+          )}
+
           {activeTab === 'storage' && (
             <StorageTab
               items={inventoryItems}
@@ -357,6 +379,11 @@ export function OwnerDashboard() {
                   {tab.id === 'cafe' && cafeActiveCount > 0 && (
                     <span className="ltr-num absolute -top-1.5 -left-2.5 min-w-[16px] h-4 px-1 rounded-full bg-amber-400 text-[#0B0E14] text-[10px] font-black flex items-center justify-center ring-2 ring-[#141923]">
                       {cafeActiveCount}
+                    </span>
+                  )}
+                  {tab.id === 'team' && activeTeamCount > 0 && (
+                    <span className="ltr-num absolute -top-1.5 -left-2.5 min-w-[16px] h-4 px-1 rounded-full bg-[#38BDF8] text-[#0B0E14] text-[10px] font-black flex items-center justify-center ring-2 ring-[#141923]">
+                      {activeTeamCount}
                     </span>
                   )}
                   {tab.id === 'storage' && lowStockCount > 0 && (
