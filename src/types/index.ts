@@ -24,11 +24,26 @@ export interface Discount {
   created_at?: Timestamp | null;
 }
 
-export type UserRole = 'customer' | 'staff' | 'cafe_staff' | 'admin' | 'owner';
+export type UserRole =
+  | 'customer'
+  | 'staff'
+  | 'cafe_staff'
+  | 'sub_owner'
+  | 'admin'
+  | 'owner';
 
 export type StaffSubRole = 'manager' | 'receptionist' | 'washing_staff';
 
 export type PayrollStaffTag = StaffSubRole | 'cafe_staff';
+
+export interface SubOwnerPermissions {
+  viewTotalSummary: boolean;
+  viewWashReports: boolean;
+  viewCafeReports: boolean;
+  viewTransactionLog: boolean;
+  viewPayrollSummary: boolean;
+  viewInventoryValue: boolean;
+}
 
 export interface UserProfile {
   uid: string;
@@ -39,6 +54,7 @@ export interface UserProfile {
   free_washes: number;
   role: UserRole;
   staffSubRole?: StaffSubRole | null;
+  subOwnerPermissions?: SubOwnerPermissions | null;
   created_at?: Timestamp | null;
 }
 

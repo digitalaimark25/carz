@@ -78,6 +78,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         (snapshot) => {
           if (snapshot.exists()) {
             const data = snapshot.data();
+            const rawSubPerms =
+              data.subOwnerPermissions && typeof data.subOwnerPermissions === 'object'
+                ? (data.subOwnerPermissions as Record<string, unknown>)
+                : null;
             setProfile({
               uid: String(data.uid ?? firebaseUser.uid),
               full_name: String(data.full_name ?? ''),
@@ -86,6 +90,22 @@ export function AuthProvider({ children }: { children: ReactNode }) {
               stamps: typeof data.stamps === 'number' ? data.stamps : 0,
               free_washes: typeof data.free_washes === 'number' ? data.free_washes : 0,
               role: (data.role as UserProfile['role']) || 'customer',
+              staffSubRole:
+                data.staffSubRole === 'manager' ||
+                data.staffSubRole === 'receptionist' ||
+                data.staffSubRole === 'washing_staff'
+                  ? data.staffSubRole
+                  : null,
+              subOwnerPermissions: rawSubPerms
+                ? {
+                    viewTotalSummary: Boolean(rawSubPerms.viewTotalSummary),
+                    viewWashReports: Boolean(rawSubPerms.viewWashReports),
+                    viewCafeReports: Boolean(rawSubPerms.viewCafeReports),
+                    viewTransactionLog: Boolean(rawSubPerms.viewTransactionLog),
+                    viewPayrollSummary: Boolean(rawSubPerms.viewPayrollSummary),
+                    viewInventoryValue: Boolean(rawSubPerms.viewInventoryValue),
+                  }
+                : null,
               created_at: data.created_at ?? null,
             });
             setLoading(false);

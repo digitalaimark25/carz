@@ -10,7 +10,12 @@ import {
   type DocumentData,
 } from 'firebase/firestore';
 import { db } from '../lib/firebase';
-import type { PayrollStaffTag, StaffSubRole, UserRole } from '../types';
+import type {
+  PayrollStaffTag,
+  StaffSubRole,
+  SubOwnerPermissions,
+  UserRole,
+} from '../types';
 
 export interface ManagedUser {
   docId: string;
@@ -20,9 +25,56 @@ export interface ManagedUser {
   carInfo: string;
   role: UserRole;
   staffSubRole: StaffSubRole | null;
+  subOwnerPermissions: SubOwnerPermissions | null;
 }
 
-export type AssignableRole = 'staff' | 'cafe_staff' | 'customer';
+export type AssignableRole = 'staff' | 'cafe_staff' | 'sub_owner' | 'customer';
+
+export const DEFAULT_SUB_OWNER_PERMISSIONS: SubOwnerPermissions = {
+  viewTotalSummary: true,
+  viewWashReports: true,
+  viewCafeReports: true,
+  viewTransactionLog: false,
+  viewPayrollSummary: false,
+  viewInventoryValue: false,
+};
+
+export const SUB_OWNER_PERMISSION_META: Array<{
+  key: keyof SubOwnerPermissions;
+  ar: string;
+  en: string;
+}> = [
+  {
+    key: 'viewTotalSummary',
+    ar: 'ملخص الإيرادات الإجمالية (مغسلة + كافيه)',
+    en: 'Total Combined Revenue Summary',
+  },
+  {
+    key: 'viewWashReports',
+    ar: 'تقارير المغسلة وتوزيع المصادر (أونلاين / مباشر / مركز الصيانة)',
+    en: 'Car Wash Reports & Source Breakdown',
+  },
+  {
+    key: 'viewCafeReports',
+    ar: 'تقارير مبيعات الكافيه',
+    en: 'Cafe Sales Reports',
+  },
+  {
+    key: 'viewTransactionLog',
+    ar: 'سجل العمليات التفصيلي بالتاريخ والوقت وأسماء الموظفين',
+    en: 'Detailed Transaction Audit Log',
+  },
+  {
+    key: 'viewPayrollSummary',
+    ar: 'ملخص الرواتب والسلف (للاطلاع فقط)',
+    en: 'Payroll Summary (Read-Only)',
+  },
+  {
+    key: 'viewInventoryValue',
+    ar: 'إجمالي قيمة المخزون (للاطلاع فقط)',
+    en: 'Inventory Value Summary (Read-Only)',
+  },
+];
 
 export function normalizeStaffSubRole(raw: unknown): StaffSubRole {
   if (raw === 'manager' || raw === 'receptionist' || raw === 'washing_staff') {
@@ -31,9 +83,23 @@ export function normalizeStaffSubRole(raw: unknown): StaffSubRole {
   return 'washing_staff';
 }
 
+export function normalizeSubOwnerPermissions(raw: unknown): SubOwnerPermissions {
+  if (!raw || typeof raw !== 'object') return { ...DEFAULT_SUB_OWNER_PERMISSIONS };
+  const obj = raw as Record<string, unknown>;
+  return {
+    viewTotalSummary: Boolean(obj.viewTotalSummary),
+    viewWashReports: Boolean(obj.viewWashReports),
+    viewCafeReports: Boolean(obj.viewCafeReports),
+    viewTransactionLog: Boolean(obj.viewTransactionLog),
+    viewPayrollSummary: Boolean(obj.viewPayrollSummary),
+    viewInventoryValue: Boolean(obj.viewInventoryValue),
+  };
+}
+
 function normalizeRole(raw: unknown): UserRole {
   if (
     raw === 'owner' ||
+    raw === 'sub_owner' ||
     raw === 'staff' ||
     raw === 'cafe_staff' ||
     raw === 'admin'
@@ -55,6 +121,10 @@ function mapDocToManagedUser(docId: string, data: DocumentData): ManagedUser {
     staffSubRole:
       role === 'staff' || role === 'admin'
         ? normalizeStaffSubRole(data.staffSubRole)
+        : null,
+    subOwnerPermissions:
+      role === 'sub_owner'
+        ? normalizeSubOwnerPermissions(data.subOwnerPermissions)
         : null,
   };
 }
@@ -97,23 +167,31 @@ export function useTeamRoles(enabled = true) {
     [users]
   );
 
+  const subOwners = useMemo(
+    () => users.filter((u) => u.role === 'sub_owner'),
+    [users]
+  );
+
   return {
     users,
     washStaff,
     cafeStaff,
-    activeTeamCount: washStaff.length + cafeStaff.length,
+    subOwners,
+    activeTeamCount: washStaff.length + cafeStaff.length + subOwners.length,
     loading: enabled && !loaded,
   };
 }
 
 /**
- * Updates a non-owner user's role (and optional `staffSubRole` for wash staff) in Firestore `users/{docId}`.
- * Syncs `staffSubRole` to `payroll/{docId}` when assigning `'staff'` or `'cafe_staff'`.
+ * Updates a non-owner user's role, optional `staffSubRole` (for wash staff),
+ * or granular `subOwnerPermissions` (for read-only partners) in Firestore `users/{docId}`.
+ * Syncs `staffSubRole` to `payroll/{docId}` only for salaried staff ('staff' | 'cafe_staff').
  */
 export async function assignUserRole(
   target: ManagedUser,
   nextRole: AssignableRole,
-  staffSubRole: StaffSubRole = 'washing_staff'
+  staffSubRole: StaffSubRole = 'washing_staff',
+  subOwnerPermissions: SubOwnerPermissions = DEFAULT_SUB_OWNER_PERMISSIONS
 ): Promise<void> {
   if (target.role === 'owner') {
     throw new Error('CANNOT_MODIFY_OWNER');
@@ -122,6 +200,7 @@ export async function assignUserRole(
   const userPatch: Record<string, unknown> = {
     role: nextRole,
     staffSubRole: nextRole === 'staff' ? staffSubRole : null,
+    subOwnerPermissions: nextRole === 'sub_owner' ? subOwnerPermissions : null,
     updatedAt: serverTimestamp(),
   };
 

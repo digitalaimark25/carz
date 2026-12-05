@@ -121,6 +121,7 @@ export function OwnerDashboard() {
     users: allManagedUsers,
     washStaff,
     cafeStaff,
+    subOwners,
     activeTeamCount,
     loading: teamLoading,
   } = useTeamRoles(true);
@@ -293,6 +294,7 @@ export function OwnerDashboard() {
               users={allManagedUsers}
               washStaff={washStaff}
               cafeStaff={cafeStaff}
+              subOwners={subOwners}
               loading={teamLoading}
             />
           )}

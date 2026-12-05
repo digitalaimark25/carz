@@ -30,17 +30,29 @@ service cloud.firestore {
       return isSignedIn() && userDoc().role == 'cafe_staff';
     }
 
+    function isSubOwner() {
+      return isSignedIn() && userDoc().role == 'sub_owner';
+    }
+
     // Users collection (keyed by sanitized phone number)
     match /users/{phoneId} {
-      allow read: if isSignedIn() && (phoneId == phoneFromAuth() || isStaffOrOwner());
+      allow read: if isSignedIn() && (phoneId == phoneFromAuth() || isStaffOrOwner() || isSubOwner());
       allow create: if isSignedIn() && (
         (phoneId == phoneFromAuth() && (!('role' in request.resource.data) || request.resource.data.role == 'customer'))
         || isOwner()
       );
       allow update: if isSignedIn() && (
         (isOwner() && (resource.data.role != 'owner' || request.resource.data.role == 'owner'))
-        || (phoneId == phoneFromAuth() && request.resource.data.role == resource.data.role)
-        || (isStaffOrOwner() && request.resource.data.role == resource.data.role)
+        || (
+          phoneId == phoneFromAuth() &&
+          request.resource.data.role == resource.data.role &&
+          request.resource.data.get('subOwnerPermissions', null) == resource.data.get('subOwnerPermissions', null)
+        )
+        || (
+          isStaffOrOwner() &&
+          request.resource.data.role == resource.data.role &&
+          request.resource.data.get('subOwnerPermissions', null) == resource.data.get('subOwnerPermissions', null)
+        )
       );
       allow delete: if isSignedIn() && (phoneId == request.auth.uid || isOwner());
     }
@@ -51,11 +63,11 @@ service cloud.firestore {
       allow write: if isOwner();
     }
 
-    // Bookings collection (customers create/read/update own, staff & owner manage all)
+    // Bookings collection (customers create/read/update own, staff & owner manage all, sub_owner read-only)
     match /bookings/{bookingId} {
       allow read: if isSignedIn();
-      allow create: if isSignedIn();
-      allow update: if isSignedIn() && (
+      allow create: if isSignedIn() && !isSubOwner();
+      allow update: if isSignedIn() && !isSubOwner() && (
         resource.data.user_id == request.auth.uid || isStaffOrOwner()
       );
       allow delete: if isOwner();
@@ -67,9 +79,10 @@ service cloud.firestore {
       allow write: if isOwner();
     }
 
-    // Inventory / Storage Management collection (full read/write for authenticated Owner accounts)
+    // Inventory / Storage Management collection (owner full read/write; sub_owner read-only)
     match /inventory/{itemId} {
-      allow read, write: if isOwner();
+      allow read: if isOwner() || isSubOwner();
+      allow write: if isOwner();
     }
 
     // Equipment Maintenance collection (full read/write for authenticated Owner accounts)
@@ -77,24 +90,25 @@ service cloud.firestore {
       allow read, write: if isOwner();
     }
 
-    // Payroll collection (full read/write for authenticated Owner accounts)
+    // Payroll collection (owner full read/write; sub_owner read-only)
     match /payroll/{docId} {
-      allow read, write: if isOwner();
+      allow read: if isOwner() || isSubOwner();
+      allow write: if isOwner();
     }
 
-    // Mini-Cafe Menu collection (owner full read/write; customers & cafe_staff read)
+    // Mini-Cafe Menu collection (owner full read/write; customers, cafe_staff & sub_owner read)
     match /cafe_menu/{itemId} {
       allow read: if isSignedIn();
       allow write: if isOwner();
     }
 
-    // Mini-Cafe Orders collection (owner & cafe_staff full read/write; customers create/read own)
+    // Mini-Cafe Orders collection (owner & cafe_staff full read/write; sub_owner read-only; customers create/read own)
     match /cafe_orders/{orderId} {
-      allow read: if isOwner() || isCafeStaff() || (
+      allow read: if isOwner() || isCafeStaff() || isSubOwner() || (
         isSignedIn() && resource.data.customerId == request.auth.uid
       );
       allow create: if isOwner() || isCafeStaff() || (
-        isSignedIn() && request.resource.data.customerId == request.auth.uid
+        isSignedIn() && !isSubOwner() && request.resource.data.customerId == request.auth.uid
       );
       allow update, delete: if isOwner() || isCafeStaff();
     }

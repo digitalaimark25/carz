@@ -7,6 +7,7 @@ import { CafeStaffDashboard } from './pages/CafeStaffDashboard';
 import { CounterDashboard } from './pages/CounterDashboard';
 import { CustomerApp } from './pages/CustomerApp';
 import { OwnerDashboard } from './pages/OwnerDashboard';
+import { SubOwnerDashboard } from './pages/SubOwnerDashboard';
 import { BilingualLabel } from './components/BilingualLabel';
 
 function FullScreenLoader() {
@@ -35,6 +36,9 @@ function RoleAwareHomeRoute() {
 
   if (profile?.role === 'owner') {
     return <OwnerDashboard />;
+  }
+  if (profile?.role === 'sub_owner') {
+    return <SubOwnerDashboard />;
   }
   if (profile?.role === 'cafe_staff') {
     return <CafeStaffDashboard />;

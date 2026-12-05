@@ -3,6 +3,7 @@ import {
   Car,
   CheckCircle2,
   Coffee,
+  Eye,
   Loader2,
   Lock,
   Phone,
@@ -18,16 +19,24 @@ import { BilingualLabel } from '../BilingualLabel';
 import { STAFF_SUBROLE_META } from '../../hooks/usePayroll';
 import {
   assignUserRole,
+  DEFAULT_SUB_OWNER_PERMISSIONS,
+  SUB_OWNER_PERMISSION_META,
   type AssignableRole,
   type ManagedUser,
 } from '../../hooks/useTeamRoles';
 import { formatPhoneDisplay } from '../../lib/phoneAuth';
-import type { BilingualMessage, StaffSubRole, UserRole } from '../../types';
+import type {
+  BilingualMessage,
+  StaffSubRole,
+  SubOwnerPermissions,
+  UserRole,
+} from '../../types';
 
 interface TeamRolesTabProps {
   users: ManagedUser[];
   washStaff: ManagedUser[];
   cafeStaff: ManagedUser[];
+  subOwners: ManagedUser[];
   loading: boolean;
 }
 
@@ -39,6 +48,11 @@ const ROLE_BADGE_META: Record<
     ar: 'مالك',
     en: 'Owner',
     className: 'bg-[#DC2626]/20 border-[#DC2626]/50 text-red-300',
+  },
+  sub_owner: {
+    ar: 'شريك / متابع مالي',
+    en: 'Sub-Owner',
+    className: 'bg-purple-500/20 border-purple-400/50 text-purple-200',
   },
   staff: {
     ar: 'موظف مغسلة',
@@ -84,9 +98,16 @@ const ASSIGNABLE_ROLE_OPTIONS: Array<{
     activeClass: 'bg-amber-500/20 border-amber-400 text-amber-200',
   },
   {
+    id: 'sub_owner',
+    ar: 'شريك / متابع مالي',
+    en: 'Sub-Owner (Read-Only)',
+    icon: Eye,
+    activeClass: 'bg-purple-500/20 border-purple-400 text-purple-200',
+  },
+  {
     id: 'customer',
     ar: 'عميل عادي (إلغاء الصلاحية)',
-    en: 'Customer (Revoke Staff Access)',
+    en: 'Customer (Revoke Access)',
     icon: User,
     activeClass: 'bg-[#DC2626]/15 border-[#DC2626]/70 text-red-300',
   },
@@ -98,13 +119,19 @@ export function TeamRolesTab({
   users,
   washStaff,
   cafeStaff,
+  subOwners,
   loading,
 }: TeamRolesTabProps) {
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedUserId, setSelectedUserId] = useState<string | null>(null);
   const [draftRole, setDraftRole] = useState<AssignableRole>('staff');
   const [draftSubRole, setDraftSubRole] = useState<StaffSubRole>('washing_staff');
-  const [rosterFilter, setRosterFilter] = useState<'all' | 'staff' | 'cafe_staff'>('all');
+  const [draftSubOwnerPerms, setDraftSubOwnerPerms] = useState<SubOwnerPermissions>({
+    ...DEFAULT_SUB_OWNER_PERMISSIONS,
+  });
+  const [rosterFilter, setRosterFilter] = useState<
+    'all' | 'staff' | 'cafe_staff' | 'sub_owner'
+  >('all');
   const [saving, setSaving] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<{
@@ -136,14 +163,28 @@ export function TeamRolesTab({
     if (user.role === 'owner') return;
     setSelectedUserId(user.docId);
     setDraftRole(
-      user.role === 'cafe_staff'
-        ? 'cafe_staff'
-        : user.role === 'staff' || user.role === 'admin'
-          ? 'staff'
-          : 'staff'
+      user.role === 'sub_owner'
+        ? 'sub_owner'
+        : user.role === 'cafe_staff'
+          ? 'cafe_staff'
+          : user.role === 'staff' || user.role === 'admin'
+            ? 'staff'
+            : 'staff'
     );
     setDraftSubRole(user.staffSubRole ?? 'washing_staff');
+    setDraftSubOwnerPerms(
+      user.subOwnerPermissions
+        ? { ...user.subOwnerPermissions }
+        : { ...DEFAULT_SUB_OWNER_PERMISSIONS }
+    );
     setFeedback(null);
+  };
+
+  const toggleSubOwnerPerm = (key: keyof SubOwnerPermissions) => {
+    setDraftSubOwnerPerms((prev) => ({
+      ...prev,
+      [key]: !prev[key],
+    }));
   };
 
   const handleConfirmAssign = async () => {
@@ -151,7 +192,7 @@ export function TeamRolesTab({
     setSaving(true);
     setFeedback(null);
     try {
-      await assignUserRole(selectedUser, draftRole, draftSubRole);
+      await assignUserRole(selectedUser, draftRole, draftSubRole, draftSubOwnerPerms);
       const roleLabel =
         draftRole === 'staff'
           ? STAFF_SUBROLE_META[draftSubRole]
@@ -188,8 +229,8 @@ export function TeamRolesTab({
       setFeedback({
         type: 'success',
         msg: {
-          ar: `تم إلغاء صلاحية الموظف من "${member.fullName}"`,
-          en: `Revoked staff access for ${member.fullName}`,
+          ar: `تم إلغاء الصلاحية من "${member.fullName}"`,
+          en: `Revoked access for ${member.fullName}`,
         },
       });
     } catch (err) {
@@ -206,7 +247,7 @@ export function TeamRolesTab({
     }
   };
 
-  const activeTeamCount = washStaff.length + cafeStaff.length;
+  const activeTeamCount = washStaff.length + cafeStaff.length + subOwners.length;
 
   return (
     <div className="flex flex-col gap-5">
@@ -231,10 +272,10 @@ export function TeamRolesTab({
                 {cafeStaff.length}
               </span>{' '}
               كافيه •{' '}
-              <span className="ltr-num font-extrabold text-white">
-                {users.length}
+              <span className="ltr-num font-extrabold text-purple-300">
+                {subOwners.length}
               </span>{' '}
-              مستخدم مسجل
+              شركاء
             </p>
           </div>
         </div>
@@ -385,7 +426,7 @@ export function TeamRolesTab({
               </button>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
               {ASSIGNABLE_ROLE_OPTIONS.map((opt) => {
                 const Icon = opt.icon;
                 const active = draftRole === opt.id;
@@ -450,6 +491,50 @@ export function TeamRolesTab({
               </div>
             )}
 
+            {/* Granular View-Only Report Permissions for Sub-Owner / Partner */}
+            {draftRole === 'sub_owner' && (
+              <div className="flex flex-col gap-2.5 pt-2 border-t border-[#263042]">
+                <div className="flex items-center justify-between gap-2 flex-wrap">
+                  <BilingualLabel
+                    ar="التقارير المسموح بالاطلاع عليها (داخل التطبيق فقط)"
+                    en="Allowed In-App Reports (Read-Only — No Excel/PDF Export)"
+                    size="xs"
+                    arClassName="text-purple-200"
+                  />
+                </div>
+
+                <div className="flex flex-col gap-2">
+                  {SUB_OWNER_PERMISSION_META.map((perm) => {
+                    const enabled = draftSubOwnerPerms[perm.key];
+                    return (
+                      <div
+                        key={perm.key}
+                        className="rounded-xl bg-[#141923] border border-[#263042] px-3.5 py-2.5 flex items-center justify-between gap-3"
+                      >
+                        <BilingualLabel ar={perm.ar} en={perm.en} size="xs" />
+                        <button
+                          id={`subowner-perm-${perm.key}`}
+                          type="button"
+                          role="switch"
+                          aria-checked={enabled}
+                          onClick={() => toggleSubOwnerPerm(perm.key)}
+                          className={`relative w-11 h-6 rounded-full transition-colors cursor-pointer shrink-0 ${
+                            enabled ? 'bg-purple-500' : 'bg-[#263042]'
+                          }`}
+                        >
+                          <span
+                            className={`absolute top-0.5 w-5 h-5 rounded-full bg-white transition-all ${
+                              enabled ? 'left-0.5' : 'left-5.5'
+                            }`}
+                          />
+                        </button>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
             <button
               id="team-confirm-assign-btn"
               type="button"
@@ -473,25 +558,26 @@ export function TeamRolesTab({
         )}
       </section>
 
-      {/* Current Active Team Roster */}
+      {/* Current Active Team & Partners Roster */}
       <section className="flex flex-col gap-3.5">
         <div className="flex items-center justify-between gap-2 flex-wrap">
           <div className="flex items-center gap-2">
             <Users className="w-5 h-5 text-[#38BDF8]" />
             <BilingualLabel
-              ar={`فريق العمل الحالي (${activeTeamCount})`}
-              en="Current Active Team Roster"
+              ar={`فريق العمل والشركاء (${activeTeamCount})`}
+              en="Active Team & Partners Roster"
               size="md"
             />
           </div>
 
           {/* Filter Pills */}
-          <div className="flex items-center gap-1.5">
+          <div className="flex items-center gap-1.5 flex-wrap">
             {(
               [
                 { id: 'all', ar: `الكل (${activeTeamCount})` },
                 { id: 'staff', ar: `المغسلة (${washStaff.length})` },
                 { id: 'cafe_staff', ar: `الكافيه (${cafeStaff.length})` },
+                { id: 'sub_owner', ar: `الشركاء (${subOwners.length})` },
               ] as const
             ).map((tab) => (
               <button
@@ -518,13 +604,13 @@ export function TeamRolesTab({
           <div className="carz-card rounded-2xl p-8 text-center flex flex-col items-center gap-2.5">
             <Users className="w-8 h-8 text-[#94A3B8]/50" />
             <BilingualLabel
-              ar="لا يوجد موظفين معينين حالياً"
-              en="No Staff Assigned Yet"
+              ar="لا يوجد موظفين أو شركاء معينين حالياً"
+              en="No Staff or Partners Assigned Yet"
               size="sm"
               align="center"
             />
             <p className="text-[12px] text-[#94A3B8]">
-              ابحث بالاسم أو رقم التليفون بالأعلى لتعيين موظفي المغسلة أو الكافيه
+              ابحث بالاسم أو رقم التليفون بالأعلى لتعيين موظفي المغسلة أو الكافيه أو الشركاء
             </p>
           </div>
         ) : (
@@ -675,6 +761,102 @@ export function TeamRolesTab({
                                 <UserMinus className="w-3.5 h-3.5" />
                               )}
                             </button>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* Sub-Owners / Partners List */}
+            {(rosterFilter === 'all' || rosterFilter === 'sub_owner') && (
+              <div className="carz-card rounded-2xl p-4 flex flex-col gap-3 md:col-span-2">
+                <div className="flex items-center justify-between gap-2 pb-2 border-b border-[#263042]">
+                  <div className="flex items-center gap-2">
+                    <Eye className="w-4 h-4 text-purple-300" />
+                    <BilingualLabel
+                      ar="الشركاء والمتابعين الماليين"
+                      en="Sub-Owners / Partners (Read-Only, No Export)"
+                      size="sm"
+                      arClassName="text-purple-200"
+                    />
+                  </div>
+                  <span className="ltr-num text-[12px] font-black text-white">
+                    {subOwners.length}
+                  </span>
+                </div>
+
+                {subOwners.length === 0 ? (
+                  <p className="text-[12px] text-[#94A3B8] py-2">
+                    لا يوجد شركاء مسجلين حالياً — ابحث عن حساب الشريك بالأعلى واختر "شريك / متابع مالي"
+                  </p>
+                ) : (
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+                    {subOwners.map((partner) => {
+                      const isBusy = busyId === partner.docId;
+                      const enabledPerms = SUB_OWNER_PERMISSION_META.filter(
+                        (p) => partner.subOwnerPermissions?.[p.key]
+                      );
+
+                      return (
+                        <div
+                          key={partner.docId}
+                          className="rounded-xl bg-[#0B0E14] border border-purple-500/35 p-3 flex flex-col gap-2"
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <div className="min-w-0">
+                              <span className="text-[14px] font-extrabold text-white block truncate">
+                                {partner.fullName}
+                              </span>
+                              <span className="ltr-num text-[12px] text-[#94A3B8] inline-flex items-center gap-1">
+                                <Phone className="w-3 h-3" />
+                                {formatPhoneDisplay(partner.phone)}
+                              </span>
+                            </div>
+
+                            <div className="flex items-center gap-1.5 shrink-0">
+                              <button
+                                type="button"
+                                disabled={isBusy}
+                                onClick={() => handleSelectUser(partner)}
+                                className="rounded-lg bg-[#141923] border border-[#263042] hover:border-purple-400/60 text-purple-200 px-2.5 py-1.5 text-[11px] font-bold cursor-pointer"
+                              >
+                                الصلاحيات
+                              </button>
+                              <button
+                                type="button"
+                                disabled={isBusy}
+                                onClick={() => void handleQuickRevoke(partner)}
+                                aria-label={`Revoke ${partner.fullName}`}
+                                title="إزالة الصلاحية / Remove Access"
+                                className="w-8 h-8 rounded-lg bg-[#141923] border border-[#263042] hover:border-[#DC2626]/60 text-[#94A3B8] hover:text-red-400 flex items-center justify-center cursor-pointer"
+                              >
+                                {isBusy ? (
+                                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                                ) : (
+                                  <UserMinus className="w-3.5 h-3.5" />
+                                )}
+                              </button>
+                            </div>
+                          </div>
+
+                          <div className="flex flex-wrap gap-1">
+                            {enabledPerms.length === 0 ? (
+                              <span className="text-[11px] text-[#94A3B8]">
+                                لا توجد تقارير مفعلة
+                              </span>
+                            ) : (
+                              enabledPerms.map((p) => (
+                                <span
+                                  key={p.key}
+                                  className="rounded-md bg-purple-500/15 border border-purple-400/35 px-2 py-0.5 text-[10px] font-bold text-purple-200"
+                                >
+                                  {p.ar.split('(')[0].trim()}
+                                </span>
+                              ))
+                            )}
                           </div>
                         </div>
                       );
