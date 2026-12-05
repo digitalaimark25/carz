@@ -11,7 +11,6 @@ import {
   Pencil,
   Plus,
   Trash2,
-  Wind,
   X,
 } from 'lucide-react';
 import { BilingualLabel } from '../BilingualLabel';
@@ -29,7 +28,7 @@ interface StorageTabProps {
   loading: boolean;
 }
 
-type MaterialType = 'liquid' | 'solid' | 'gas';
+type MaterialType = 'liquid' | 'solid';
 
 const MATERIAL_TYPE_CONFIG: Record<
   MaterialType,
@@ -63,17 +62,6 @@ const MATERIAL_TYPE_CONFIG: Record<
       { value: 'Packs', ar: 'عبوة', en: 'Packs' },
     ],
   },
-  gas: {
-    ar: 'غاز',
-    en: 'Gas',
-    icon: Wind,
-    defaultUnit: 'Cylinders',
-    presets: [
-      { value: 'Cylinders', ar: 'أسطوانة', en: 'Cylinders' },
-      { value: 'Kg', ar: 'كيلو', en: 'Kg' },
-      { value: 'Liters', ar: 'لتر', en: 'Liters' },
-    ],
-  },
 };
 
 function getArabicUnitLabel(unit: string): string {
@@ -84,7 +72,6 @@ function getArabicUnitLabel(unit: string): string {
   if (normalized === 'kg' || normalized === 'kilograms') return 'كيلو';
   if (normalized === 'boxes' || normalized === 'box') return 'علبة';
   if (normalized === 'packs' || normalized === 'pack') return 'عبوة';
-  if (normalized === 'cylinders' || normalized === 'cylinder') return 'أسطوانة';
   return unit.trim() || 'وحدة';
 }
 
@@ -353,11 +340,11 @@ export function StorageTab({ items, lowStockCount, loading }: StorageTabProps) {
             />
           </div>
 
-          {/* Material Type Selector: Liquid / Solid & Pieces / Gas */}
+          {/* Material Type Selector: Liquid / Solid & Pieces */}
           <div className="flex flex-col gap-2">
             <BilingualLabel ar="نوع الصنف *" en="Material Type" size="xs" />
-            <div className="grid grid-cols-3 gap-2">
-              {(['liquid', 'solid', 'gas'] as const).map((typeKey) => {
+            <div className="grid grid-cols-2 gap-2.5">
+              {(['liquid', 'solid'] as const).map((typeKey) => {
                 const cfg = MATERIAL_TYPE_CONFIG[typeKey];
                 const Icon = cfg.icon;
                 const active = materialType === typeKey;
