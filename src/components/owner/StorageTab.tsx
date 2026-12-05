@@ -37,24 +37,34 @@ export function StorageTab({ items, lowStockCount, loading }: StorageTabProps) {
   const [formOpen, setFormOpen] = useState(false);
   const [name, setName] = useState('');
   const [quantity, setQuantity] = useState('10');
-  const [price, setPrice] = useState('');
+  const [totalPriceInput, setTotalPriceInput] = useState('');
   const [unit, setUnit] = useState('Liters');
   const [minThreshold, setMinThreshold] = useState('2');
   const [submitting, setSubmitting] = useState(false);
   const [formError, setFormError] = useState<BilingualMessage | null>(null);
 
-  // Per-item busy, inline quantity/price editing, and delete confirmation states
+  // Per-item busy, inline quantity/total-price editing, and delete confirmation states
   const [busyId, setBusyId] = useState<string | null>(null);
   const [editingQtyId, setEditingQtyId] = useState<string | null>(null);
   const [editingQtyValue, setEditingQtyValue] = useState('');
-  const [editingPriceId, setEditingPriceId] = useState<string | null>(null);
-  const [editingPriceValue, setEditingPriceValue] = useState('');
+  const [editingTotalId, setEditingTotalId] = useState<string | null>(null);
+  const [editingTotalValue, setEditingTotalValue] = useState('');
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
 
   const totalInventoryValue = useMemo(
     () => items.reduce((sum, item) => sum + item.quantity * item.price, 0),
     [items]
   );
+
+  // Live preview of auto-calculated unit/liter price while adding a new item
+  const previewUnitPrice = useMemo(() => {
+    const q = Number(quantity);
+    const total = Number(totalPriceInput);
+    if (!Number.isFinite(q) || q <= 0 || !Number.isFinite(total) || total < 0 || totalPriceInput.trim() === '') {
+      return null;
+    }
+    return Math.round((total / q) * 100) / 100;
+  }, [quantity, totalPriceInput]);
 
   const handleAddSubmit = async (e: FormEvent) => {
     e.preventDefault();
@@ -66,20 +76,24 @@ export function StorageTab({ items, lowStockCount, loading }: StorageTabProps) {
     }
 
     const parsedQty = Number(quantity);
-    if (!Number.isFinite(parsedQty) || parsedQty < 0) {
-      setFormError({ ar: 'اكتب كمية صحيحة', en: 'Enter a valid quantity (0 or more)' });
-      return;
-    }
-
-    const parsedPrice = Number(price);
-    if (price.trim() === '' || !Number.isFinite(parsedPrice) || parsedPrice < 0) {
+    if (!Number.isFinite(parsedQty) || parsedQty <= 0) {
       setFormError({
-        ar: 'اكتب سعر الوحدة بالجنيه (0 أو أكثر)',
-        en: 'Enter a valid unit price in EGP (0 or more)',
+        ar: 'اكتب كمية أكبر من 0 لحساب سعر الوحدة',
+        en: 'Enter a quantity greater than 0 to calculate unit price',
       });
       return;
     }
 
+    const parsedTotal = Number(totalPriceInput);
+    if (totalPriceInput.trim() === '' || !Number.isFinite(parsedTotal) || parsedTotal < 0) {
+      setFormError({
+        ar: 'اكتب السعر الإجمالي بالجنيه (0 أو أكثر)',
+        en: 'Enter a valid total price in EGP (0 or more)',
+      });
+      return;
+    }
+
+    const calculatedUnitPrice = Math.round((parsedTotal / parsedQty) * 100) / 100;
     const parsedThreshold = minThreshold.trim() === '' ? 2 : Number(minThreshold);
 
     setSubmitting(true);
@@ -87,13 +101,13 @@ export function StorageTab({ items, lowStockCount, loading }: StorageTabProps) {
       await createInventoryItem({
         name: name.trim(),
         quantity: parsedQty,
-        price: Math.round(parsedPrice * 100) / 100,
+        price: calculatedUnitPrice,
         unit: unit.trim() || 'unit',
         minThreshold: Number.isFinite(parsedThreshold) ? Math.max(0, parsedThreshold) : 2,
       });
       setName('');
       setQuantity('10');
-      setPrice('');
+      setTotalPriceInput('');
       setUnit('Liters');
       setMinThreshold('2');
       setFormOpen(false);
@@ -123,7 +137,7 @@ export function StorageTab({ items, lowStockCount, loading }: StorageTabProps) {
   const startInlineEditQty = (item: InventoryItem) => {
     setEditingQtyId(item.id);
     setEditingQtyValue(String(item.quantity));
-    setEditingPriceId(null);
+    setEditingTotalId(null);
     setConfirmDeleteId(null);
   };
 
@@ -142,30 +156,34 @@ export function StorageTab({ items, lowStockCount, loading }: StorageTabProps) {
     }
   };
 
-  const startInlineEditPrice = (item: InventoryItem) => {
-    setEditingPriceId(item.id);
-    setEditingPriceValue(String(item.price));
+  const startInlineEditTotal = (item: InventoryItem) => {
+    const currentTotal = Math.round(item.quantity * item.price * 100) / 100;
+    setEditingTotalId(item.id);
+    setEditingTotalValue(String(currentTotal));
     setEditingQtyId(null);
     setConfirmDeleteId(null);
   };
 
-  const saveInlineEditPrice = async (item: InventoryItem) => {
-    const parsed = Number(editingPriceValue);
-    setEditingPriceId(null);
+  const saveInlineEditTotal = async (item: InventoryItem) => {
+    const parsedTotal = Number(editingTotalValue);
+    setEditingTotalId(null);
     if (
-      editingPriceValue.trim() === '' ||
-      !Number.isFinite(parsed) ||
-      parsed < 0 ||
-      parsed === item.price
+      editingTotalValue.trim() === '' ||
+      !Number.isFinite(parsedTotal) ||
+      parsedTotal < 0 ||
+      item.quantity <= 0
     ) {
       return;
     }
 
+    const nextUnitPrice = Math.round((parsedTotal / item.quantity) * 100) / 100;
+    if (nextUnitPrice === item.price) return;
+
     setBusyId(item.id);
     try {
-      await setInventoryPrice(item.id, Math.round(parsed * 100) / 100);
+      await setInventoryPrice(item.id, nextUnitPrice);
     } catch (err) {
-      console.error('[Carz Inventory] Failed saving unit price:', err);
+      console.error('[Carz Inventory] Failed saving recalculated unit price:', err);
     } finally {
       setBusyId(null);
     }
@@ -301,7 +319,7 @@ export function StorageTab({ items, lowStockCount, loading }: StorageTabProps) {
 
             <div className="flex flex-col gap-1.5">
               <label htmlFor="inv-price">
-                <BilingualLabel ar="سعر الوحدة (جنيه) *" en="Unit Price (EGP)" size="xs" />
+                <BilingualLabel ar="السعر الإجمالي (جنيه) *" en="Total Price (EGP)" size="xs" />
               </label>
               <input
                 id="inv-price"
@@ -311,9 +329,9 @@ export function StorageTab({ items, lowStockCount, loading }: StorageTabProps) {
                 step="any"
                 inputMode="decimal"
                 dir="ltr"
-                value={price}
-                onChange={(e) => setPrice(e.target.value)}
-                placeholder="150"
+                value={totalPriceInput}
+                onChange={(e) => setTotalPriceInput(e.target.value)}
+                placeholder="1500"
                 className="carz-input ltr-num w-full rounded-xl px-3.5 py-2.5 text-[16px] font-bold text-left"
               />
             </div>
@@ -340,6 +358,21 @@ export function StorageTab({ items, lowStockCount, loading }: StorageTabProps) {
               />
             </div>
           </div>
+
+          {/* Live Calculated Unit / Liter Price Preview */}
+          {previewUnitPrice !== null && (
+            <div className="rounded-xl bg-[#10221D] border border-[#10B981]/45 px-3.5 py-2.5 flex items-center justify-between gap-2">
+              <BilingualLabel
+                ar="سعر الوحدة المحسوب تلقائياً"
+                en="Calculated Unit Price"
+                size="xs"
+                arClassName="text-[#10B981]"
+              />
+              <span className="ltr-num text-[15px] font-black text-white">
+                {previewUnitPrice.toLocaleString('en-US')} EGP / {unit.trim() || 'unit'}
+              </span>
+            </div>
+          )}
 
           {/* Unit Input + Quick-Select Pills */}
           <div className="flex flex-col gap-2">
@@ -448,7 +481,7 @@ export function StorageTab({ items, lowStockCount, loading }: StorageTabProps) {
               const isLow = item.quantity <= item.minThreshold;
               const isBusy = busyId === item.id;
               const isEditingQty = editingQtyId === item.id;
-              const isEditingPrice = editingPriceId === item.id;
+              const isEditingTotal = editingTotalId === item.id;
               const isConfirmingDelete = confirmDeleteId === item.id;
               const itemTotalValue = Math.round(item.quantity * item.price * 100) / 100;
 
@@ -493,7 +526,7 @@ export function StorageTab({ items, lowStockCount, loading }: StorageTabProps) {
                           onClick={() => {
                             setConfirmDeleteId(item.id);
                             setEditingQtyId(null);
-                            setEditingPriceId(null);
+                            setEditingTotalId(null);
                           }}
                           aria-label={`Delete ${item.name}`}
                           className="w-8 h-8 rounded-lg bg-[#0B0E14] border border-[#263042] hover:border-[#DC2626]/60 text-[#94A3B8] hover:text-red-400 flex items-center justify-center cursor-pointer"
@@ -504,13 +537,13 @@ export function StorageTab({ items, lowStockCount, loading }: StorageTabProps) {
                     </div>
                   </div>
 
-                  {/* Unit Price (Inline Editable) + Total Stock Value Row */}
+                  {/* Total Price (Inline Editable) -> Auto-Calculated Unit/Liter Price */}
                   <div className="grid grid-cols-2 gap-2 rounded-xl bg-[#0B0E14]/90 border border-[#263042] p-2.5">
                     <div className="flex flex-col gap-1 min-w-0">
                       <span className="text-[10.5px] font-bold text-[#94A3B8]">
-                        سعر الوحدة • Unit Price
+                        السعر الإجمالي • Total Price
                       </span>
-                      {isEditingPrice ? (
+                      {isEditingTotal ? (
                         <div className="flex items-center gap-1">
                           <input
                             type="number"
@@ -519,22 +552,22 @@ export function StorageTab({ items, lowStockCount, loading }: StorageTabProps) {
                             inputMode="decimal"
                             dir="ltr"
                             autoFocus
-                            value={editingPriceValue}
-                            onChange={(e) => setEditingPriceValue(e.target.value)}
+                            value={editingTotalValue}
+                            onChange={(e) => setEditingTotalValue(e.target.value)}
                             onKeyDown={(e) => {
                               if (e.key === 'Enter') {
                                 e.preventDefault();
-                                void saveInlineEditPrice(item);
+                                void saveInlineEditTotal(item);
                               } else if (e.key === 'Escape') {
-                                setEditingPriceId(null);
+                                setEditingTotalId(null);
                               }
                             }}
                             className="carz-input ltr-num w-full min-w-0 h-8 rounded-lg px-2 text-[14px] font-black"
                           />
                           <button
                             type="button"
-                            onClick={() => void saveInlineEditPrice(item)}
-                            aria-label="Save unit price"
+                            onClick={() => void saveInlineEditTotal(item)}
+                            aria-label="Save total price"
                             className="w-8 h-8 rounded-lg bg-[#10B981] text-[#0B0E14] flex items-center justify-center shrink-0 cursor-pointer"
                           >
                             <Check className="w-4 h-4 stroke-[3]" />
@@ -542,26 +575,29 @@ export function StorageTab({ items, lowStockCount, loading }: StorageTabProps) {
                         </div>
                       ) : (
                         <button
-                          id={`inv-price-${item.id}`}
+                          id={`inv-total-${item.id}`}
                           type="button"
-                          onClick={() => startInlineEditPrice(item)}
-                          title="Tap to edit unit price"
-                          className="inline-flex items-center gap-1.5 text-start group cursor-pointer"
+                          disabled={item.quantity <= 0}
+                          onClick={() => startInlineEditTotal(item)}
+                          title="Tap to edit total price"
+                          className="inline-flex items-center gap-1.5 text-start group cursor-pointer disabled:cursor-default"
                         >
-                          <span className="ltr-num text-[14px] font-extrabold text-white group-hover:text-[#38BDF8] transition-colors truncate">
-                            {item.price.toLocaleString('en-US')} EGP / {item.unit}
+                          <span className="ltr-num text-[15px] font-black text-[#10B981] group-hover:text-[#38BDF8] transition-colors truncate">
+                            {itemTotalValue.toLocaleString('en-US')} EGP
                           </span>
-                          <Pencil className="w-3 h-3 text-[#94A3B8] group-hover:text-[#38BDF8] shrink-0" />
+                          {item.quantity > 0 && (
+                            <Pencil className="w-3 h-3 text-[#94A3B8] group-hover:text-[#38BDF8] shrink-0" />
+                          )}
                         </button>
                       )}
                     </div>
 
                     <div className="flex flex-col gap-1 items-end text-end border-r border-[#263042] pr-2.5">
                       <span className="text-[10.5px] font-bold text-[#94A3B8]">
-                        إجمالي القيمة • Stock Value
+                        سعر الوحدة • Per {item.unit}
                       </span>
-                      <span className="ltr-num text-[15px] font-black text-[#10B981]">
-                        {itemTotalValue.toLocaleString('en-US')} EGP
+                      <span className="ltr-num text-[14px] font-extrabold text-white">
+                        {item.price.toLocaleString('en-US')} EGP / {item.unit}
                       </span>
                     </div>
                   </div>
