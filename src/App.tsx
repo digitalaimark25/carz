@@ -1,5 +1,5 @@
+import { useEffect, useState } from 'react';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
-import { Loader2 } from 'lucide-react';
 import { AuthProvider } from './context/AuthContext';
 import { useAuth } from './context/useAuth';
 import { AuthPage } from './pages/AuthPage';
@@ -8,30 +8,14 @@ import { CounterDashboard } from './pages/CounterDashboard';
 import { CustomerApp } from './pages/CustomerApp';
 import { OwnerDashboard } from './pages/OwnerDashboard';
 import { SubOwnerDashboard } from './pages/SubOwnerDashboard';
-import { BilingualLabel } from './components/BilingualLabel';
+import { SplashScreen } from './components/SplashScreen';
 
-function FullScreenLoader() {
-  return (
-    <div className="min-h-dvh bg-[#0B0E14] text-white flex flex-col items-center justify-center gap-4 px-4 pt-safe-page pb-safe-page">
-      <img
-        src="/logo.png"
-        alt="Carz"
-        className="h-[68px] w-auto object-contain select-none"
-      />
-      <Loader2 className="w-6 h-6 animate-spin text-[#38BDF8]" />
-      <BilingualLabel
-        ar="جاري التحميل..."
-        en="Loading Carz..."
-        size="sm"
-        align="center"
-      />
-    </div>
-  );
-}
+const SPLASH_DURATION_MS = 1300;
+const SPLASH_FADE_MS = 300;
 
 function RoleAwareHomeRoute() {
   const { user, profile, loading } = useAuth();
-  if (loading) return <FullScreenLoader />;
+  if (loading) return null;
   if (!user) return <Navigate to="/auth" replace />;
 
   if (profile?.role === 'owner') {
@@ -51,14 +35,41 @@ function RoleAwareHomeRoute() {
 
 function PublicAuthRoute() {
   const { user, loading } = useAuth();
-  if (loading) return <FullScreenLoader />;
+  if (loading) return null;
   if (user) return <Navigate to="/" replace />;
   return <AuthPage />;
+}
+
+function AppSplashOverlay() {
+  const { loading } = useAuth();
+  const [minDurationElapsed, setMinDurationElapsed] = useState(false);
+  const [unmounted, setUnmounted] = useState(false);
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      setMinDurationElapsed(true);
+    }, SPLASH_DURATION_MS);
+    return () => window.clearTimeout(timer);
+  }, []);
+
+  const readyToExit = minDurationElapsed && !loading;
+
+  useEffect(() => {
+    if (!readyToExit) return;
+    const fadeTimer = window.setTimeout(() => {
+      setUnmounted(true);
+    }, SPLASH_FADE_MS);
+    return () => window.clearTimeout(fadeTimer);
+  }, [readyToExit]);
+
+  if (unmounted) return null;
+  return <SplashScreen exiting={readyToExit} />;
 }
 
 export function App() {
   return (
     <AuthProvider>
+      <AppSplashOverlay />
       <BrowserRouter>
         <Routes>
           <Route path="/" element={<RoleAwareHomeRoute />} />
