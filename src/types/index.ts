@@ -93,6 +93,11 @@ export interface Booking {
   paymentConfirmedAt?: Timestamp | null;
   assignedStaffId?: string | null;
   assignedStaffName?: string | null;
+  rating?: number | null;
+  reviewComment?: string | null;
+  ratingSubmitted?: boolean;
+  ratingDismissed?: boolean;
+  ratedAt?: Timestamp | null;
   created_at?: Timestamp | null;
   updated_at?: Timestamp | null;
 }

@@ -10,8 +10,10 @@ import {
   Footprints,
   Gift,
   Loader2,
+  MessageSquare,
   ReceiptText,
   Smartphone,
+  Star,
   Wrench,
 } from 'lucide-react';
 import { BilingualLabel } from '../BilingualLabel';
@@ -267,6 +269,38 @@ export function ReportsTab({ bookings, cafeOrders = [], loading }: ReportsTabPro
     () => filteredTransactions.reduce((sum, t) => sum + t.amount, 0),
     [filteredTransactions]
   );
+
+  // Overall Customer Reviews & Average Rating across all rated bookings
+  const reviewsSummary = useMemo(() => {
+    const rated = bookings
+      .filter((b) => b.ratingSubmitted && typeof b.rating === 'number' && b.rating >= 1)
+      .map((b) => {
+        const ts = b.ratedAt ?? b.updated_at ?? b.created_at;
+        const dateObj = ts && typeof ts.toDate === 'function' ? ts.toDate() : new Date();
+        return {
+          id: b.id,
+          rating: b.rating as number,
+          comment: b.reviewComment?.trim() || '',
+          customerName: b.customer_name || 'عميل كارز',
+          carInfo: b.car_info || '',
+          assignedStaffName: b.assignedStaffName?.trim() || '—',
+          dateTimeLabel: formatDateTimeExact(dateObj),
+          timestampMs: dateObj.getTime(),
+        };
+      })
+      .sort((a, b) => b.timestampMs - a.timestampMs);
+
+    const avg =
+      rated.length > 0
+        ? Math.round((rated.reduce((sum, r) => sum + r.rating, 0) / rated.length) * 10) / 10
+        : null;
+
+    return {
+      reviews: rated,
+      count: rated.length,
+      average: avg,
+    };
+  }, [bookings]);
 
   // One-Click Excel (.xlsx) Export
   const handleExportExcel = () => {
@@ -700,6 +734,107 @@ export function ReportsTab({ bookings, cafeOrders = [], loading }: ReportsTabPro
                     </tr>
                   </tfoot>
                 </table>
+              </div>
+            )}
+          </section>
+
+          {/* Customer Reviews & Average Rating Summary */}
+          <section
+            id="owner-customer-reviews-section"
+            className="carz-card rounded-2xl p-4 sm:p-5 flex flex-col gap-4 print:hidden"
+          >
+            <div className="flex items-center justify-between gap-3 flex-wrap">
+              <div className="flex items-center gap-2.5">
+                <div className="w-10 h-10 rounded-xl bg-amber-500/20 border border-amber-400/45 text-amber-300 flex items-center justify-center shrink-0">
+                  <Star className="w-5 h-5 fill-amber-400 text-amber-400" />
+                </div>
+                <BilingualLabel
+                  ar="تقييم العملاء وآراؤهم"
+                  en="Customer Rating & Reviews"
+                  size="md"
+                />
+              </div>
+
+              {/* Overall Average Rating Pill */}
+              <div className="rounded-xl bg-[#1D1810] border border-amber-400/45 px-3.5 py-2 flex items-center gap-2.5">
+                <div className="flex items-center gap-1">
+                  <span className="ltr-num text-[22px] font-black text-amber-300 leading-none">
+                    {reviewsSummary.average !== null
+                      ? reviewsSummary.average.toFixed(1)
+                      : '—'}
+                  </span>
+                  <Star className="w-4 h-4 fill-amber-400 text-amber-400" />
+                </div>
+                <div className="h-5 w-px bg-amber-500/30" />
+                <span className="text-[11.5px] font-bold text-[#CBD5E1]">
+                  <span className="ltr-num font-black text-white">
+                    {reviewsSummary.count}
+                  </span>{' '}
+                  تقييم
+                </span>
+              </div>
+            </div>
+
+            {reviewsSummary.reviews.length === 0 ? (
+              <div className="rounded-xl bg-[#0B0E14] border border-[#263042] p-6 text-center flex flex-col items-center gap-2">
+                <MessageSquare className="w-6 h-6 text-[#64748B]" />
+                <BilingualLabel
+                  ar="لا توجد تقييمات من العملاء حتى الآن"
+                  en="No customer reviews submitted yet"
+                  size="xs"
+                  align="center"
+                />
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                {reviewsSummary.reviews.slice(0, 20).map((rev) => (
+                  <article
+                    key={rev.id}
+                    className="rounded-xl bg-[#0B0E14] border border-[#263042] p-3.5 flex flex-col gap-2"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <div dir="ltr" className="flex items-center gap-0.5">
+                        {[1, 2, 3, 4, 5].map((n) => (
+                          <Star
+                            key={n}
+                            className={`w-3.5 h-3.5 ${
+                              n <= rev.rating
+                                ? 'text-amber-400 fill-amber-400'
+                                : 'text-[#334155]'
+                            }`}
+                          />
+                        ))}
+                        <span className="ltr-num text-[12px] font-black text-amber-300 ml-1.5">
+                          {rev.rating}/5
+                        </span>
+                      </div>
+                      <span className="ltr-num text-[11px] font-semibold text-[#94A3B8]">
+                        {rev.dateTimeLabel}
+                      </span>
+                    </div>
+
+                    <div className="flex items-center justify-between gap-2 flex-wrap">
+                      <span className="text-[13.5px] font-extrabold text-white">
+                        {rev.customerName}
+                        {rev.carInfo && (
+                          <span className="text-[11.5px] font-semibold text-[#94A3B8]">
+                            {' '}
+                            • {rev.carInfo}
+                          </span>
+                        )}
+                      </span>
+                      <span className="rounded-md bg-[#141923] border border-[#263042] px-2 py-0.5 text-[10.5px] font-bold text-[#38BDF8]">
+                        الموظف: {rev.assignedStaffName}
+                      </span>
+                    </div>
+
+                    {rev.comment && (
+                      <p className="text-[12.5px] text-[#E2E8F0] leading-relaxed bg-[#141923] border border-[#263042]/80 rounded-lg px-3 py-2">
+                        "{rev.comment}"
+                      </p>
+                    )}
+                  </article>
+                ))}
               </div>
             )}
           </section>

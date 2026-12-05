@@ -1,8 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { CheckCircle2 } from 'lucide-react';
 import { CustomerShell, type CustomerTab } from '../components/CustomerShell';
 import { LoyaltyTab } from '../components/customer/LoyaltyTab';
 import { ConfirmBookingBar, ReserveTab } from '../components/customer/ReserveTab';
 import { StatusTab } from '../components/customer/StatusTab';
+import { WashRatingModal } from '../components/customer/WashRatingModal';
 import { useAuth } from '../context/useAuth';
 import {
   cancelBooking,
@@ -54,7 +57,26 @@ export function CustomerApp() {
   const slotCounts = useSlotAvailability(dateKeys, Boolean(user));
 
   const [activeTab, setActiveTab] = useState<CustomerTab>('book');
+  const [ratingToastVisible, setRatingToastVisible] = useState(false);
   const hasAutoRouted = useRef(false);
+
+  const pendingRatingBooking = useMemo(
+    () =>
+      bookings.find(
+        (b) =>
+          (b.status === 'completed' || (b.status as string) === 'picked_up') &&
+          b.paymentStatus === 'paid' &&
+          !b.ratingSubmitted &&
+          !b.ratingDismissed
+      ) ?? null,
+    [bookings]
+  );
+
+  useEffect(() => {
+    if (!ratingToastVisible) return;
+    const timer = window.setTimeout(() => setRatingToastVisible(false), 3500);
+    return () => window.clearTimeout(timer);
+  }, [ratingToastVisible]);
 
   useEffect(() => {
     if (!user || bookingsLoading || hasAutoRouted.current) return;
@@ -326,6 +348,32 @@ export function CustomerApp() {
           onUseFreeWashNow={handleUseFreeWashFromLoyalty}
         />
       )}
+
+      {pendingRatingBooking && (
+        <WashRatingModal
+          booking={pendingRatingBooking}
+          onSubmitted={() => setRatingToastVisible(true)}
+        />
+      )}
+
+      {ratingToastVisible &&
+        createPortal(
+          <div
+            role="status"
+            className="fixed bottom-24 inset-x-4 z-[110] flex justify-center pointer-events-none"
+          >
+            <div className="rounded-2xl bg-[#10221D] border border-[#10B981]/60 px-4 py-3 shadow-2xl flex items-center gap-2.5 text-[#10B981]">
+              <CheckCircle2 className="w-5 h-5 shrink-0" />
+              <span className="text-[13.5px] font-black text-white">
+                شكراً لتقييمك! •{' '}
+                <span dir="ltr" className="text-[#10B981]">
+                  Thank you for your feedback!
+                </span>
+              </span>
+            </div>
+          </div>,
+          document.body
+        )}
     </CustomerShell>
   );
 }

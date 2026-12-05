@@ -103,6 +103,11 @@ function mapDocToBooking(id: string, data: DocumentData): Booking {
     paymentConfirmedAt: data.paymentConfirmedAt ?? null,
     assignedStaffId: data.assignedStaffId ? String(data.assignedStaffId) : null,
     assignedStaffName: data.assignedStaffName ? String(data.assignedStaffName) : null,
+    rating: typeof data.rating === 'number' ? data.rating : null,
+    reviewComment: data.reviewComment ? String(data.reviewComment) : null,
+    ratingSubmitted: Boolean(data.ratingSubmitted),
+    ratingDismissed: Boolean(data.ratingDismissed),
+    ratedAt: data.ratedAt ?? null,
     created_at: data.created_at ?? null,
     updated_at: data.updated_at ?? null,
   };
@@ -361,6 +366,28 @@ export async function confirmBookingPayment(
 export async function rejectBookingPayment(bookingId: string): Promise<void> {
   await updateDoc(doc(db, 'bookings', bookingId), {
     paymentStatus: 'rejected',
+    updated_at: serverTimestamp(),
+  });
+}
+
+export async function submitBookingRating(
+  bookingId: string,
+  rating: number,
+  comment: string
+): Promise<void> {
+  const safeRating = Math.min(5, Math.max(1, Math.round(rating)));
+  await updateDoc(doc(db, 'bookings', bookingId), {
+    rating: safeRating,
+    reviewComment: comment.trim() || null,
+    ratingSubmitted: true,
+    ratedAt: serverTimestamp(),
+    updated_at: serverTimestamp(),
+  });
+}
+
+export async function dismissBookingRating(bookingId: string): Promise<void> {
+  await updateDoc(doc(db, 'bookings', bookingId), {
+    ratingDismissed: true,
     updated_at: serverTimestamp(),
   });
 }
