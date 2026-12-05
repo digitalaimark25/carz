@@ -58,6 +58,11 @@ export interface BookingAddonSnapshot {
   duration_mins: number;
 }
 
+export interface StaffActor {
+  id: string;
+  name: string;
+}
+
 export interface Booking {
   id: string;
   ticket_code: string;
@@ -81,6 +86,8 @@ export interface Booking {
   paymentScreenshot?: string | null;
   paymentSubmittedAt?: Timestamp | null;
   paymentConfirmedAt?: Timestamp | null;
+  assignedStaffId?: string | null;
+  assignedStaffName?: string | null;
   created_at?: Timestamp | null;
   updated_at?: Timestamp | null;
 }
@@ -180,6 +187,8 @@ export interface CafeOrder {
   paymentOption?: CafeAppPaymentOption | null;
   paymentMethod?: PaymentMethod | null;
   status: CafeOrderStatus;
+  assignedStaffId?: string | null;
+  assignedStaffName?: string | null;
   createdAt?: Timestamp | null;
   updatedAt?: Timestamp | null;
 }

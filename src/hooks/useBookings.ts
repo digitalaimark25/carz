@@ -24,6 +24,7 @@ import type {
   BookingStatus,
   PaymentMethod,
   PaymentStatus,
+  StaffActor,
   WashService,
 } from '../types';
 
@@ -100,6 +101,8 @@ function mapDocToBooking(id: string, data: DocumentData): Booking {
     paymentScreenshot: data.paymentScreenshot ? String(data.paymentScreenshot) : null,
     paymentSubmittedAt: data.paymentSubmittedAt ?? null,
     paymentConfirmedAt: data.paymentConfirmedAt ?? null,
+    assignedStaffId: data.assignedStaffId ? String(data.assignedStaffId) : null,
+    assignedStaffName: data.assignedStaffName ? String(data.assignedStaffName) : null,
     created_at: data.created_at ?? null,
     updated_at: data.updated_at ?? null,
   };
@@ -218,18 +221,24 @@ export async function createBooking(payload: CreateBookingPayload): Promise<stri
  */
 export async function updateBookingStatus(
   booking: Booking,
-  nextStatus: BookingStatus
+  nextStatus: BookingStatus,
+  staff?: StaffActor
 ): Promise<void> {
   if (nextStatus === 'completed') {
-    await completeBookingTransaction(booking);
+    await completeBookingTransaction(booking, staff);
     return;
   }
 
   const bookingRef = doc(db, 'bookings', booking.id);
-  await updateDoc(bookingRef, {
+  const patch: Record<string, unknown> = {
     status: nextStatus,
     updated_at: serverTimestamp(),
-  });
+  };
+  if (staff && (nextStatus === 'ready' || nextStatus === 'washing')) {
+    patch.assignedStaffId = staff.id;
+    patch.assignedStaffName = staff.name;
+  }
+  await updateDoc(bookingRef, patch);
 }
 
 /**
@@ -238,7 +247,10 @@ export async function updateBookingStatus(
  * - If `used_free_wash` is true: decrements `free_washes` by 1 (min 0).
  * - Otherwise: increments `stamps` by 1 (if `stamps + 1 >= 5`, resets `stamps` to 0 and increments `free_washes` by 1).
  */
-export async function completeBookingTransaction(booking: Booking): Promise<void> {
+export async function completeBookingTransaction(
+  booking: Booking,
+  staff?: StaffActor
+): Promise<void> {
   const bookingRef = doc(db, 'bookings', booking.id);
 
   await runTransaction(db, async (tx) => {
@@ -258,11 +270,16 @@ export async function completeBookingTransaction(booking: Booking): Promise<void
     const userRef = userId && customerPhone ? doc(db, 'users', customerPhone) : null;
     const userSnap = userRef ? await tx.get(userRef) : null;
 
-    // Write 1: mark booking completed
-    tx.update(bookingRef, {
+    // Write 1: mark booking completed + record staff member who closed it
+    const bookingUpdate: Record<string, unknown> = {
       status: 'completed',
       updated_at: serverTimestamp(),
-    });
+    };
+    if (staff) {
+      bookingUpdate.assignedStaffId = staff.id;
+      bookingUpdate.assignedStaffName = staff.name;
+    }
+    tx.update(bookingRef, bookingUpdate);
 
     // Write 2: update loyalty counters if registered customer doc exists
     if (userRef && userSnap && userSnap.exists()) {
@@ -325,12 +342,20 @@ export async function submitDigitalPayment(
   });
 }
 
-export async function confirmBookingPayment(bookingId: string): Promise<void> {
-  await updateDoc(doc(db, 'bookings', bookingId), {
+export async function confirmBookingPayment(
+  bookingId: string,
+  staff?: StaffActor
+): Promise<void> {
+  const patch: Record<string, unknown> = {
     paymentStatus: 'paid',
     paymentConfirmedAt: serverTimestamp(),
     updated_at: serverTimestamp(),
-  });
+  };
+  if (staff) {
+    patch.assignedStaffId = staff.id;
+    patch.assignedStaffName = staff.name;
+  }
+  await updateDoc(doc(db, 'bookings', bookingId), patch);
 }
 
 export async function rejectBookingPayment(bookingId: string): Promise<void> {

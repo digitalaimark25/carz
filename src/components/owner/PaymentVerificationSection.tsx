@@ -15,12 +15,13 @@ import {
   XCircle,
 } from 'lucide-react';
 import { BilingualLabel } from '../BilingualLabel';
+import { useAuth } from '../../context/useAuth';
 import {
   confirmBookingPayment,
   rejectBookingPayment,
 } from '../../hooks/useBookings';
 import { formatPhoneDisplay } from '../../lib/phoneAuth';
-import type { Booking } from '../../types';
+import type { Booking, StaffActor } from '../../types';
 
 interface PaymentVerificationSectionProps {
   bookings: Booking[];
@@ -39,8 +40,16 @@ function formatSubmittedTime(booking: Booking): string {
 export function PaymentVerificationSection({
   bookings,
 }: PaymentVerificationSectionProps) {
+  const { profile } = useAuth();
   const [busyId, setBusyId] = useState<string | null>(null);
   const [previewBooking, setPreviewBooking] = useState<Booking | null>(null);
+
+  const staffActor: StaffActor | undefined = profile
+    ? {
+        id: profile.phone || profile.uid,
+        name: profile.full_name || 'المالك',
+      }
+    : undefined;
 
   const pendingPayments = useMemo(
     () => bookings.filter((b) => b.paymentStatus === 'pending_verification'),
@@ -52,7 +61,7 @@ export function PaymentVerificationSection({
   const handleConfirm = async (bookingId: string) => {
     setBusyId(bookingId);
     try {
-      await confirmBookingPayment(bookingId);
+      await confirmBookingPayment(bookingId, staffActor);
       if (previewBooking?.id === bookingId) setPreviewBooking(null);
     } catch (err) {
       console.error('[Carz Owner] Confirm payment error:', err);

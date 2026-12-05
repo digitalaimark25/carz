@@ -206,3 +206,30 @@
   background: #263042;
   border-radius: 999px;
 }
+
+/* Crisp RTL Arabic/English PDF print stylesheet for Owner Daily Reports */
+@media print {
+  @page {
+    size: A4 portrait;
+    margin: 12mm;
+  }
+
+  html,
+  body,
+  #root,
+  .app-viewport,
+  .app-scroll {
+    height: auto !important;
+    min-height: 0 !important;
+    overflow: visible !important;
+    background: #FFFFFF !important;
+    color: #000000 !important;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+
+  .carz-report-printable {
+    width: 100% !important;
+    color: #000000 !important;
+  }
+}

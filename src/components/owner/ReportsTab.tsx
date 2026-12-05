@@ -1,29 +1,47 @@
 import { useMemo, useState } from 'react';
+import * as XLSX from 'xlsx';
 import {
   Banknote,
   Calendar,
   Car,
   Coffee,
+  FileSpreadsheet,
+  FileText,
   Footprints,
   Gift,
-  History,
   Loader2,
+  ReceiptText,
   Smartphone,
-  Tag,
-  Ticket,
   Wrench,
 } from 'lucide-react';
 import { BilingualLabel } from '../BilingualLabel';
 import { getCafeOrderDateKey } from '../../hooks/useCafe';
 import { getLocalDateKey } from '../../lib/storeInfo';
-import type { Booking, BookingSource, CafeOrder } from '../../types';
+import type { Booking, BookingSource, CafeOrder, PaymentMethod } from '../../types';
 
-type ReportRangeMode = 'today' | 'yesterday' | 'all' | 'custom';
+type ReportRangeMode = 'today' | 'yesterday' | 'this_month' | 'all' | 'custom';
+type DepartmentFilter = 'all' | 'car_wash' | 'cafe';
 
 interface ReportsTabProps {
   bookings: Booking[];
   cafeOrders?: CafeOrder[];
   loading: boolean;
+}
+
+interface UnifiedTransaction {
+  id: string;
+  timestampMs: number;
+  dateTimeLabel: string;
+  department: 'car_wash' | 'cafe';
+  departmentAr: string;
+  departmentEn: string;
+  subTagAr: string;
+  subTagEn: string;
+  customerName: string;
+  assignedStaffName: string;
+  paymentMethodAr: string;
+  paymentMethodEn: string;
+  amount: number;
 }
 
 const SOURCE_LABELS: Record<
@@ -50,6 +68,14 @@ const SOURCE_LABELS: Record<
   },
 };
 
+function getBookingDate(booking: Booking): Date {
+  const ts = booking.paymentConfirmedAt ?? booking.updated_at ?? booking.created_at;
+  if (ts && typeof ts.toDate === 'function') {
+    return ts.toDate();
+  }
+  return new Date();
+}
+
 function getBookingDateKey(booking: Booking): string {
   const ts = booking.created_at ?? booking.updated_at;
   if (ts && typeof ts.toDate === 'function') {
@@ -58,48 +84,100 @@ function getBookingDateKey(booking: Booking): string {
   return booking.slot_date || getLocalDateKey(new Date());
 }
 
+function getCafeOrderDate(order: CafeOrder): Date {
+  const ts = order.updatedAt ?? order.createdAt;
+  if (ts && typeof ts.toDate === 'function') {
+    return ts.toDate();
+  }
+  return new Date();
+}
+
+function formatDateTimeExact(date: Date): string {
+  const dd = String(date.getDate()).padStart(2, '0');
+  const mm = String(date.getMonth() + 1).padStart(2, '0');
+  const yyyy = date.getFullYear();
+  const timeStr = date.toLocaleTimeString('en-US', {
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: true,
+  });
+  return `${dd}/${mm}/${yyyy} — ${timeStr}`;
+}
+
+function formatPaymentMethod(
+  method?: PaymentMethod | null,
+  cafeOption?: string | null
+): { ar: string; en: string } {
+  if (method === 'instapay') return { ar: 'إنستاباي', en: 'InstaPay' };
+  if (method === 'vodafone_cash') return { ar: 'فودافون كاش', en: 'Vodafone Cash' };
+  if (cafeOption === 'add_to_wash_bill') return { ar: 'حساب الغسلة', en: 'Wash Bill' };
+  return { ar: 'كاش', en: 'Cash' };
+}
+
 export function ReportsTab({ bookings, cafeOrders = [], loading }: ReportsTabProps) {
-  const [{ todayKey, yesterdayKey }] = useState(() => {
+  const [{ todayKey, yesterdayKey, thisMonthPrefix }] = useState(() => {
     const now = new Date();
     const yest = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1);
+    const today = getLocalDateKey(now);
     return {
-      todayKey: getLocalDateKey(now),
+      todayKey: today,
       yesterdayKey: getLocalDateKey(yest),
+      thisMonthPrefix: today.slice(0, 7), // YYYY-MM
     };
   });
 
   const [mode, setMode] = useState<ReportRangeMode>('today');
   const [customDate, setCustomDate] = useState<string>(todayKey);
+  const [departmentFilter, setDepartmentFilter] = useState<DepartmentFilter>('all');
 
   const selectedDateKey =
     mode === 'today' ? todayKey : mode === 'yesterday' ? yesterdayKey : customDate;
 
-  const periodBookings = useMemo(() => {
-    if (mode === 'all') return bookings;
-    return bookings.filter((b) => getBookingDateKey(b) === selectedDateKey);
-  }, [bookings, mode, selectedDateKey]);
+  const reportPeriodLabel = useMemo(() => {
+    if (mode === 'today') return `تقرير اليوم (${todayKey}) • Today`;
+    if (mode === 'yesterday') return `تقرير أمس (${yesterdayKey}) • Yesterday`;
+    if (mode === 'this_month') return `هذا الشهر (${thisMonthPrefix}) • This Month`;
+    if (mode === 'all') return 'كل الفترات • All Time';
+    return `${customDate}`;
+  }, [mode, todayKey, yesterdayKey, thisMonthPrefix, customDate]);
 
-  const periodCafeOrders = useMemo(() => {
-    if (mode === 'all') return cafeOrders;
-    return cafeOrders.filter((o) => getCafeOrderDateKey(o) === selectedDateKey);
-  }, [cafeOrders, mode, selectedDateKey]);
+  const exportFileDateTag = useMemo(() => {
+    if (mode === 'today') return todayKey;
+    if (mode === 'yesterday') return yesterdayKey;
+    if (mode === 'this_month') return thisMonthPrefix;
+    if (mode === 'all') return 'All_Time';
+    return customDate;
+  }, [mode, todayKey, yesterdayKey, thisMonthPrefix, customDate]);
+
+  const matchesPeriod = (dateKey: string) => {
+    if (mode === 'all') return true;
+    if (mode === 'this_month') return dateKey.startsWith(thisMonthPrefix);
+    return dateKey === selectedDateKey;
+  };
+
+  const periodBookings = useMemo(
+    () => bookings.filter((b) => matchesPeriod(getBookingDateKey(b))),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [bookings, mode, selectedDateKey, thisMonthPrefix]
+  );
+
+  const periodCafeOrders = useMemo(
+    () => cafeOrders.filter((o) => matchesPeriod(getCafeOrderDateKey(o))),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [cafeOrders, mode, selectedDateKey, thisMonthPrefix]
+  );
 
   const stats = useMemo(() => {
-    const completed = periodBookings.filter((b) => b.status === 'completed');
-    const active = periodBookings.filter(
-      (b) => b.status === 'waiting' || b.status === 'washing' || b.status === 'ready'
-    );
-    const cancelled = periodBookings.filter((b) => b.status === 'cancelled');
-
-    const isConfirmedRevenue = (b: Booking) =>
+    const isConfirmedWash = (b: Booking) =>
       b.status !== 'cancelled' && (b.status === 'completed' || b.paymentStatus === 'paid');
 
-    const totalRevenue = periodBookings
-      .filter(isConfirmedRevenue)
-      .reduce((sum, b) => sum + b.total_price, 0);
+    const paidWashes = periodBookings.filter(isConfirmedWash);
+    const washRevenue = paidWashes.reduce((sum, b) => sum + b.total_price, 0);
 
-    const deliveredCafeOrders = periodCafeOrders.filter((o) => o.status === 'delivered');
-    const cafeRevenue = deliveredCafeOrders.reduce((sum, o) => sum + o.totalAmount, 0);
+    const paidCafeOrders = periodCafeOrders.filter((o) => o.status === 'delivered');
+    const cafeRevenue = paidCafeOrders.reduce((sum, o) => sum + o.totalAmount, 0);
+
+    const combinedRevenue = washRevenue + cafeRevenue;
 
     const bySource = {
       online_booking: { cars: 0, revenue: 0 },
@@ -108,9 +186,10 @@ export function ReportsTab({ bookings, cafeOrders = [], loading }: ReportsTabPro
     };
 
     for (const b of periodBookings) {
+      if (b.status === 'cancelled') continue;
       const src: BookingSource = b.source ?? (b.user_id ? 'online_booking' : 'walk_in');
       bySource[src].cars += 1;
-      if (isConfirmedRevenue(b)) {
+      if (isConfirmedWash(b)) {
         bySource[src].revenue += b.total_price;
       }
     }
@@ -120,76 +199,231 @@ export function ReportsTab({ bookings, cafeOrders = [], loading }: ReportsTabPro
     ).length;
 
     return {
-      completed,
-      completedCount: completed.length,
-      activeCount: active.length,
-      cancelledCount: cancelled.length,
-      totalCount: periodBookings.length,
-      totalRevenue,
+      paidWashes,
+      paidCafeOrders,
+      washRevenue,
       cafeRevenue,
-      cafeOrdersCount: deliveredCafeOrders.length,
+      combinedRevenue,
       bySource,
       freeWashes,
-      allTimeCount: bookings.length,
     };
-  }, [periodBookings, periodCafeOrders, bookings.length]);
+  }, [periodBookings, periodCafeOrders]);
+
+  // Unified chronological transaction audit log
+  const allTransactions = useMemo<UnifiedTransaction[]>(() => {
+    const washRows: UnifiedTransaction[] = stats.paidWashes.map((b) => {
+      const d = getBookingDate(b);
+      const src: BookingSource = b.source ?? (b.user_id ? 'online_booking' : 'walk_in');
+      const srcMeta = SOURCE_LABELS[src];
+      const payMeta = formatPaymentMethod(b.paymentMethod, null);
+
+      return {
+        id: `wash-${b.id}`,
+        timestampMs: d.getTime(),
+        dateTimeLabel: formatDateTimeExact(d),
+        department: 'car_wash',
+        departmentAr: 'مغسلة',
+        departmentEn: 'Car Wash',
+        subTagAr: srcMeta.ar,
+        subTagEn: srcMeta.en,
+        customerName: b.customer_name || 'عميل مباشر',
+        assignedStaffName: b.assignedStaffName?.trim() || '—',
+        paymentMethodAr: payMeta.ar,
+        paymentMethodEn: payMeta.en,
+        amount: b.total_price,
+      };
+    });
+
+    const cafeRows: UnifiedTransaction[] = stats.paidCafeOrders.map((o) => {
+      const d = getCafeOrderDate(o);
+      const payMeta = formatPaymentMethod(o.paymentMethod, o.paymentOption);
+
+      return {
+        id: `cafe-${o.id}`,
+        timestampMs: d.getTime(),
+        dateTimeLabel: formatDateTimeExact(d),
+        department: 'cafe',
+        departmentAr: 'كافيه',
+        departmentEn: 'Cafe',
+        subTagAr: o.orderSource === 'app' ? 'تطبيق' : 'كاشير',
+        subTagEn: o.orderSource === 'app' ? 'App' : 'POS',
+        customerName: o.customerName || 'عميل كاشير',
+        assignedStaffName: o.assignedStaffName?.trim() || '—',
+        paymentMethodAr: payMeta.ar,
+        paymentMethodEn: payMeta.en,
+        amount: o.totalAmount,
+      };
+    });
+
+    return [...washRows, ...cafeRows].sort((a, b) => b.timestampMs - a.timestampMs);
+  }, [stats.paidWashes, stats.paidCafeOrders]);
+
+  const filteredTransactions = useMemo(() => {
+    if (departmentFilter === 'all') return allTransactions;
+    return allTransactions.filter((t) => t.department === departmentFilter);
+  }, [allTransactions, departmentFilter]);
+
+  const filteredTotalAmount = useMemo(
+    () => filteredTransactions.reduce((sum, t) => sum + t.amount, 0),
+    [filteredTransactions]
+  );
+
+  // One-Click Excel (.xlsx) Export
+  const handleExportExcel = () => {
+    const sheetRows: Array<Array<string | number>> = [
+      ['Carz Car Wash & Cafe — Daily Financial Report / التقرير اليومي'],
+      ['Report Period / الفترة', reportPeriodLabel],
+      ['Total Combined Revenue (EGP) / إجمالي الإيرادات', stats.combinedRevenue],
+      ['Car Wash Revenue (EGP) / إيرادات المغسلة', stats.washRevenue],
+      ['Cafe Revenue (EGP) / إيرادات الكافيه', stats.cafeRevenue],
+      ['Total Transactions / عدد العمليات', filteredTransactions.length],
+      [],
+      [
+        'Date & Time / التاريخ والوقت',
+        'Department / القسم',
+        'Source / المصدر',
+        'Customer Name / اسم العميل',
+        'Assigned Staff / الموظف المسؤول',
+        'Payment Method / طريقة الدفع',
+        'Amount (EGP) / المبلغ',
+      ],
+      ...filteredTransactions.map((t) => [
+        t.dateTimeLabel,
+        `${t.departmentAr} / ${t.departmentEn}`,
+        `${t.subTagAr} / ${t.subTagEn}`,
+        t.customerName,
+        t.assignedStaffName,
+        `${t.paymentMethodAr} / ${t.paymentMethodEn}`,
+        t.amount,
+      ]),
+      [],
+      ['TOTAL / الإجمالي', '', '', '', '', `${filteredTransactions.length} tx`, filteredTotalAmount],
+    ];
+
+    const worksheet = XLSX.utils.aoa_to_sheet(sheetRows);
+    worksheet['!cols'] = [
+      { wch: 24 },
+      { wch: 18 },
+      { wch: 18 },
+      { wch: 22 },
+      { wch: 20 },
+      { wch: 20 },
+      { wch: 14 },
+    ];
+
+    const workbook = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(workbook, worksheet, 'Carz Report');
+    XLSX.writeFile(workbook, `Carz_Daily_Report_${exportFileDateTag}.xlsx`);
+  };
+
+  // One-Click PDF Print Export (uses @media print stylesheet for crisp RTL Arabic PDF)
+  const handleExportPdf = () => {
+    window.print();
+  };
 
   return (
-    <div className="flex flex-col gap-5">
-      {/* Header & Date Selector */}
-      <div className="flex flex-col gap-3">
-        <div className="flex items-center justify-between gap-2">
-          <BilingualLabel ar="التقارير والمبيعات" en="Daily Report & Reservations" size="lg" />
-          <label className="inline-flex items-center gap-1.5 rounded-xl bg-[#141923] border border-[#263042] hover:border-[#38BDF8]/50 px-2.5 py-1.5 cursor-pointer">
-            <Calendar className="w-3.5 h-3.5 text-[#38BDF8] shrink-0" />
+    <div className="flex flex-col gap-5 carz-report-printable">
+      {/* Print-Only Branded Header (Hidden on screen, crisp white-paper header in PDF) */}
+      <div className="hidden print:flex items-center justify-between border-b-2 border-black pb-3 mb-2">
+        <div className="flex items-center gap-3">
+          <img src="/logo.png" alt="Carz" className="h-12 w-auto object-contain" />
+          <div>
+            <h1 className="text-[20px] font-black text-black">
+              كارز لغسيل السيارات والكافيه • Carz Daily Report
+            </h1>
+            <p className="text-[12px] text-gray-700 font-semibold">{reportPeriodLabel}</p>
+          </div>
+        </div>
+        <div className="text-end text-[11px] text-gray-700">
+          <p>34 El Hegaz St, Heliopolis, Cairo</p>
+          <p className="ltr-num">010 40015114</p>
+        </div>
+      </div>
+
+      {/* Screen Header + Export Buttons */}
+      <div className="flex flex-col gap-3 print:hidden">
+        <div className="flex items-center justify-between gap-2 flex-wrap">
+          <BilingualLabel
+            ar="التقارير اليومية وسجل العمليات"
+            en="Reports & Daily Transaction Log"
+            size="lg"
+          />
+
+          <div className="flex items-center gap-2 w-full sm:w-auto">
+            <button
+              id="report-export-excel-btn"
+              type="button"
+              onClick={handleExportExcel}
+              className="flex-1 sm:flex-initial rounded-xl bg-[#10B981]/15 hover:bg-[#10B981]/25 border border-[#10B981]/50 text-[#10B981] px-3.5 py-2.5 text-[12.5px] font-extrabold flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+            >
+              <FileSpreadsheet className="w-4 h-4 shrink-0" />
+              <span>تصدير Excel</span>
+            </button>
+
+            <button
+              id="report-export-pdf-btn"
+              type="button"
+              onClick={handleExportPdf}
+              className="flex-1 sm:flex-initial rounded-xl bg-[#38BDF8]/15 hover:bg-[#38BDF8]/25 border border-[#38BDF8]/50 text-[#38BDF8] px-3.5 py-2.5 text-[12.5px] font-extrabold flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+            >
+              <FileText className="w-4 h-4 shrink-0" />
+              <span>تصدير PDF</span>
+            </button>
+          </div>
+        </div>
+
+        {/* Date Filter Bar: Today / Yesterday / This Month / All Time + Custom Date Picker */}
+        <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
+          <div className="grid grid-cols-4 gap-1.5 flex-1">
+            {(
+              [
+                { id: 'today', ar: 'اليوم', en: 'Today' },
+                { id: 'yesterday', ar: 'أمس', en: 'Yesterday' },
+                { id: 'this_month', ar: 'الشهر', en: 'Month' },
+                { id: 'all', ar: 'الكل', en: 'All' },
+              ] as const
+            ).map((item) => {
+              const active = mode === item.id;
+              return (
+                <button
+                  key={item.id}
+                  id={`report-range-${item.id}`}
+                  type="button"
+                  onClick={() => setMode(item.id)}
+                  className={`rounded-xl py-2 px-1.5 border flex flex-col items-center justify-center transition-all cursor-pointer ${
+                    active
+                      ? 'bg-[#DC2626] border-[#DC2626] text-white shadow-[0_6px_16px_-6px_rgba(220,38,38,0.55)]'
+                      : 'bg-[#141923] border-[#263042] hover:border-[#36455E]'
+                  }`}
+                >
+                  <BilingualLabel
+                    ar={item.ar}
+                    en={item.en}
+                    size="xs"
+                    align="center"
+                    enClassName={active ? 'text-white/80' : 'text-[#94A3B8]/70'}
+                  />
+                </button>
+              );
+            })}
+          </div>
+
+          <label className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#141923] border border-[#263042] hover:border-[#38BDF8]/50 px-3 py-2 cursor-pointer shrink-0">
+            <Calendar className="w-4 h-4 text-[#38BDF8] shrink-0" />
             <input
               id="report-date-picker"
               type="date"
               dir="ltr"
-              value={mode === 'all' ? todayKey : selectedDateKey}
+              value={mode === 'all' || mode === 'this_month' ? todayKey : selectedDateKey}
               onChange={(e) => {
                 if (e.target.value) {
                   setCustomDate(e.target.value);
                   setMode('custom');
                 }
               }}
-              className="bg-transparent text-[12px] font-bold text-white outline-none ltr-num cursor-pointer"
+              className="bg-transparent text-[13px] font-bold text-white outline-none ltr-num cursor-pointer"
             />
           </label>
-        </div>
-
-        {/* Quick Period Toggles: Today / Yesterday / All Time */}
-        <div className="grid grid-cols-3 gap-2">
-          {(
-            [
-              { id: 'today', ar: 'النهاردة', en: 'Today' },
-              { id: 'yesterday', ar: 'أمس', en: 'Yesterday' },
-              { id: 'all', ar: 'الكل', en: 'All Time' },
-            ] as const
-          ).map((item) => {
-            const active = mode === item.id;
-            return (
-              <button
-                key={item.id}
-                id={`report-range-${item.id}`}
-                type="button"
-                onClick={() => setMode(item.id)}
-                className={`rounded-xl py-2.5 px-2 border flex flex-col items-center justify-center transition-all cursor-pointer ${
-                  active
-                    ? 'bg-[#DC2626] border-[#DC2626] text-white shadow-[0_6px_16px_-6px_rgba(220,38,38,0.55)]'
-                    : 'bg-[#141923] border-[#263042] hover:border-[#36455E]'
-                }`}
-              >
-                <BilingualLabel
-                  ar={item.ar}
-                  en={item.en}
-                  size="xs"
-                  align="center"
-                  enClassName={active ? 'text-white/80' : 'text-[#94A3B8]/70'}
-                />
-              </button>
-            );
-          })}
         </div>
       </div>
 
@@ -199,258 +433,273 @@ export function ReportsTab({ bookings, cafeOrders = [], loading }: ReportsTabPro
         </div>
       ) : (
         <>
-          {/* KPI Cards: Car Wash Revenue, Cafe Revenue & All-Time Reservations */}
-          <section className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-            {/* Car Wash Revenue */}
-            <div className="rounded-2xl p-4 bg-[#10221D] border border-[#10B981]/45 flex items-center justify-between gap-3">
+          {/* Financial Summary Header: Combined Total, Car Wash, Cafe */}
+          <section className="grid grid-cols-1 sm:grid-cols-3 gap-3 print:grid-cols-3">
+            {/* Total Combined Revenue */}
+            <div className="rounded-2xl p-4 bg-[#10221D] border border-[#10B981]/50 flex items-center justify-between gap-3 print:bg-white print:border-black">
               <div className="flex flex-col gap-1">
                 <BilingualLabel
-                  ar="إيرادات الغسيل"
-                  en="Car Wash Revenue"
+                  ar="إجمالي الإيرادات"
+                  en="Total Combined Revenue"
                   size="sm"
-                  arClassName="text-[#10B981]"
+                  arClassName="text-[#10B981] print:text-black"
+                  enClassName="print:text-gray-700"
                 />
-                <span className="ltr-num text-[26px] font-black text-white leading-tight mt-0.5">
-                  {stats.totalRevenue.toLocaleString('en-US')}{' '}
-                  <span className="text-[13px] font-bold text-[#10B981]">EGP</span>
+                <span className="ltr-num text-[26px] font-black text-white print:text-black leading-tight mt-0.5">
+                  {stats.combinedRevenue.toLocaleString('en-US')}{' '}
+                  <span className="text-[13px] font-bold text-[#10B981] print:text-black">
+                    EGP
+                  </span>
+                </span>
+                <span className="text-[11px] font-semibold text-[#94A3B8] print:text-gray-700">
+                  <span className="ltr-num font-bold text-white print:text-black">
+                    {allTransactions.length}
+                  </span>{' '}
+                  عملية مسجلة
                 </span>
               </div>
-              <div className="w-11 h-11 rounded-xl bg-[#10B981]/20 border border-[#10B981]/40 text-[#10B981] flex items-center justify-center shrink-0">
+              <div className="w-11 h-11 rounded-xl bg-[#10B981]/20 border border-[#10B981]/40 text-[#10B981] flex items-center justify-center shrink-0 print:hidden">
                 <Banknote className="w-5 h-5" />
               </div>
             </div>
 
+            {/* Car Wash Revenue */}
+            <div className="rounded-2xl p-4 bg-[#131C2B] border border-[#38BDF8]/45 flex items-center justify-between gap-3 print:bg-white print:border-black">
+              <div className="flex flex-col gap-1">
+                <BilingualLabel
+                  ar="إيرادات المغسلة"
+                  en="Car Wash Revenue"
+                  size="sm"
+                  arClassName="text-[#38BDF8] print:text-black"
+                  enClassName="print:text-gray-700"
+                />
+                <span className="ltr-num text-[26px] font-black text-white print:text-black leading-tight mt-0.5">
+                  {stats.washRevenue.toLocaleString('en-US')}{' '}
+                  <span className="text-[13px] font-bold text-[#38BDF8] print:text-black">
+                    EGP
+                  </span>
+                </span>
+                <span className="text-[11px] font-semibold text-[#94A3B8] print:text-gray-700">
+                  <span className="ltr-num font-bold text-white print:text-black">
+                    {stats.paidWashes.length}
+                  </span>{' '}
+                  سيارة مكتملة
+                </span>
+              </div>
+              <div className="w-11 h-11 rounded-xl bg-[#38BDF8]/20 border border-[#38BDF8]/40 text-[#38BDF8] flex items-center justify-center shrink-0 print:hidden">
+                <Car className="w-5 h-5" />
+              </div>
+            </div>
+
             {/* Cafe Revenue */}
-            <div className="rounded-2xl p-4 bg-[#1F1710] border border-amber-500/45 flex items-center justify-between gap-3">
+            <div className="rounded-2xl p-4 bg-[#1F1710] border border-amber-500/45 flex items-center justify-between gap-3 print:bg-white print:border-black">
               <div className="flex flex-col gap-1">
                 <BilingualLabel
                   ar="إيرادات الكافيه"
                   en="Cafe Revenue"
                   size="sm"
-                  arClassName="text-amber-300"
+                  arClassName="text-amber-300 print:text-black"
+                  enClassName="print:text-gray-700"
                 />
-                <span className="ltr-num text-[26px] font-black text-white leading-tight mt-0.5">
+                <span className="ltr-num text-[26px] font-black text-white print:text-black leading-tight mt-0.5">
                   {stats.cafeRevenue.toLocaleString('en-US')}{' '}
-                  <span className="text-[13px] font-bold text-amber-300">EGP</span>
+                  <span className="text-[13px] font-bold text-amber-300 print:text-black">
+                    EGP
+                  </span>
                 </span>
-                <span className="text-[11px] font-semibold text-[#94A3B8]">
-                  <span className="ltr-num font-bold text-amber-200">
-                    {stats.cafeOrdersCount}
+                <span className="text-[11px] font-semibold text-[#94A3B8] print:text-gray-700">
+                  <span className="ltr-num font-bold text-amber-200 print:text-black">
+                    {stats.paidCafeOrders.length}
                   </span>{' '}
-                  طلبات مكتملة
+                  طلبات كافيه
                 </span>
               </div>
-              <div className="w-11 h-11 rounded-xl bg-amber-500/20 border border-amber-400/40 text-amber-300 flex items-center justify-center shrink-0">
+              <div className="w-11 h-11 rounded-xl bg-amber-500/20 border border-amber-400/40 text-amber-300 flex items-center justify-center shrink-0 print:hidden">
                 <Coffee className="w-5 h-5" />
               </div>
             </div>
-
-            {/* All-Time Reservations */}
-            <div className="rounded-2xl p-4 bg-[#131C2B] border border-[#38BDF8]/45 flex items-center justify-between gap-3">
-              <div className="flex flex-col gap-1">
-                <BilingualLabel
-                  ar="كل الحجوزات"
-                  en="All-Time Reservations"
-                  size="sm"
-                  arClassName="text-[#38BDF8]"
-                />
-                <span className="ltr-num text-[26px] font-black text-white leading-tight mt-0.5">
-                  {stats.allTimeCount.toLocaleString('en-US')}
-                </span>
-              </div>
-              <div className="w-11 h-11 rounded-xl bg-[#38BDF8]/20 border border-[#38BDF8]/40 text-[#38BDF8] flex items-center justify-center shrink-0">
-                <History className="w-5 h-5" />
-              </div>
-            </div>
           </section>
 
-          {/* Total Reservations in Selected Period with Status Mini-Badges */}
-          <section className="carz-card rounded-2xl p-4 flex flex-col gap-3.5">
+          {/* Car Wash Source Breakdown (Online / Walk-in / Service Center) */}
+          <section className="carz-card rounded-2xl p-4 flex flex-col gap-3 print:hidden">
             <div className="flex items-center justify-between gap-2">
-              <BilingualLabel ar="إجمالي الحجوزات" en="Total Reservations" size="md" />
+              <BilingualLabel
+                ar="توزيع سيارات المغسلة حسب المصدر"
+                en="Wash Breakdown by Source"
+                size="sm"
+              />
+              {stats.freeWashes > 0 && (
+                <span className="inline-flex items-center gap-1 rounded-lg bg-[#38BDF8]/12 border border-[#38BDF8]/35 px-2 py-1 text-[11px] font-bold text-[#38BDF8]">
+                  <Gift className="w-3 h-3" />
+                  <span className="ltr-num">{stats.freeWashes}</span> مجانية
+                </span>
+              )}
+            </div>
+
+            <div className="grid grid-cols-3 gap-2.5">
+              {(['online_booking', 'walk_in', 'service_center'] as const).map((src) => {
+                const meta = SOURCE_LABELS[src];
+                const Icon = meta.icon;
+                const bucket = stats.bySource[src];
+                return (
+                  <div
+                    key={src}
+                    className="rounded-xl bg-[#0B0E14] border border-[#263042] p-3 flex flex-col gap-1"
+                  >
+                    <span
+                      className={`self-start inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[10px] font-bold ${meta.badgeClass}`}
+                    >
+                      <Icon className="w-3 h-3" />
+                      {meta.ar}
+                    </span>
+                    <span className="ltr-num text-[18px] font-black text-white mt-0.5">
+                      {bucket.cars}{' '}
+                      <span className="text-[11px] font-semibold text-[#94A3B8]">cars</span>
+                    </span>
+                    <span className="ltr-num text-[12px] font-extrabold text-[#10B981]">
+                      {bucket.revenue.toLocaleString('en-US')} EGP
+                    </span>
+                  </div>
+                );
+              })}
+            </div>
+          </section>
+
+          {/* Unified Chronological Transaction Audit Log */}
+          <section className="carz-card rounded-2xl p-4 sm:p-5 flex flex-col gap-4 print:bg-white print:border-black print:p-0 print:shadow-none">
+            <div className="flex items-center justify-between gap-3 flex-wrap">
               <div className="flex items-center gap-2">
-                {stats.freeWashes > 0 && (
-                  <span className="inline-flex items-center gap-1 rounded-lg bg-[#38BDF8]/12 border border-[#38BDF8]/35 px-2 py-1 text-[11px] font-bold text-[#38BDF8]">
-                    <Gift className="w-3 h-3" />
-                    <span className="ltr-num">{stats.freeWashes}</span> مجانية
-                  </span>
-                )}
-                <span className="ltr-num text-[24px] font-black text-white">
-                  {stats.totalCount}
-                </span>
-              </div>
-            </div>
-
-            <div className="grid grid-cols-3 gap-2">
-              <div className="rounded-xl bg-[#0B0E14] border border-[#10B981]/35 p-2.5 flex flex-col items-center text-center gap-0.5">
-                <span className="ltr-num text-[18px] font-black text-[#10B981]">
-                  {stats.completedCount}
-                </span>
-                <BilingualLabel ar="مكتمل" en="Completed" size="xs" align="center" />
-              </div>
-
-              <div className="rounded-xl bg-[#0B0E14] border border-[#38BDF8]/35 p-2.5 flex flex-col items-center text-center gap-0.5">
-                <span className="ltr-num text-[18px] font-black text-[#38BDF8]">
-                  {stats.activeCount}
-                </span>
-                <BilingualLabel ar="شغال" en="Active" size="xs" align="center" />
-              </div>
-
-              <div className="rounded-xl bg-[#0B0E14] border border-[#DC2626]/35 p-2.5 flex flex-col items-center text-center gap-0.5">
-                <span className="ltr-num text-[18px] font-black text-red-400">
-                  {stats.cancelledCount}
-                </span>
-                <BilingualLabel ar="ملغي" en="Cancelled" size="xs" align="center" />
-              </div>
-            </div>
-          </section>
-
-          {/* Source Breakdown: Online Bookings vs Walk-ins vs Service Center (Cars + Revenue) */}
-          <section className="carz-card rounded-2xl p-4 flex flex-col gap-3">
-            <BilingualLabel
-              ar="توزيع العربيات والإيرادات حسب المصدر"
-              en="Cars & Revenue by Source"
-              size="md"
-            />
-
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-              {/* Online Bookings */}
-              <div className="rounded-xl bg-[#0B0E14] border border-[#38BDF8]/35 p-3.5 flex items-center justify-between sm:flex-col sm:items-start gap-2">
-                <div className="flex items-center gap-2.5">
-                  <div className="w-9 h-9 rounded-lg bg-[#38BDF8]/15 text-[#38BDF8] flex items-center justify-center shrink-0">
-                    <Smartphone className="w-4 h-4" />
-                  </div>
-                  <BilingualLabel ar="حجز أونلاين" en="Online Bookings" size="xs" />
-                </div>
-                <div className="flex flex-col items-end sm:items-start sm:pt-1">
-                  <span className="ltr-num text-[18px] font-black text-white leading-tight">
-                    {stats.bySource.online_booking.cars}{' '}
-                    <span className="text-[11px] font-bold text-[#94A3B8]">cars</span>
-                  </span>
-                  <span className="ltr-num text-[13px] font-extrabold text-[#38BDF8]">
-                    {stats.bySource.online_booking.revenue.toLocaleString('en-US')} EGP
-                  </span>
-                </div>
-              </div>
-
-              {/* Walk-ins */}
-              <div className="rounded-xl bg-[#0B0E14] border border-[#2D3B52] p-3.5 flex items-center justify-between sm:flex-col sm:items-start gap-2">
-                <div className="flex items-center gap-2.5">
-                  <div className="w-9 h-9 rounded-lg bg-[#1A2233] text-[#CBD5E1] flex items-center justify-center shrink-0">
-                    <Footprints className="w-4 h-4" />
-                  </div>
-                  <BilingualLabel ar="عميل مباشر" en="Walk-ins" size="xs" />
-                </div>
-                <div className="flex flex-col items-end sm:items-start sm:pt-1">
-                  <span className="ltr-num text-[18px] font-black text-white leading-tight">
-                    {stats.bySource.walk_in.cars}{' '}
-                    <span className="text-[11px] font-bold text-[#94A3B8]">cars</span>
-                  </span>
-                  <span className="ltr-num text-[13px] font-extrabold text-[#10B981]">
-                    {stats.bySource.walk_in.revenue.toLocaleString('en-US')} EGP
-                  </span>
-                </div>
-              </div>
-
-              {/* Neighboring Service Center */}
-              <div className="rounded-xl bg-[#0B0E14] border border-amber-500/40 p-3.5 flex items-center justify-between sm:flex-col sm:items-start gap-2">
-                <div className="flex items-center gap-2.5">
-                  <div className="w-9 h-9 rounded-lg bg-amber-500/15 text-amber-400 flex items-center justify-center shrink-0">
-                    <Wrench className="w-4 h-4" />
-                  </div>
-                  <BilingualLabel
-                    ar="مركز الصيانة"
-                    en="Service Center"
-                    size="xs"
-                    arClassName="text-amber-300"
-                  />
-                </div>
-                <div className="flex flex-col items-end sm:items-start sm:pt-1">
-                  <span className="ltr-num text-[18px] font-black text-white leading-tight">
-                    {stats.bySource.service_center.cars}{' '}
-                    <span className="text-[11px] font-bold text-[#94A3B8]">cars</span>
-                  </span>
-                  <span className="ltr-num text-[13px] font-extrabold text-amber-300">
-                    {stats.bySource.service_center.revenue.toLocaleString('en-US')} EGP
-                  </span>
-                </div>
-              </div>
-            </div>
-          </section>
-
-          {/* Completed Bookings List for Selected Period */}
-          <section className="flex flex-col gap-3">
-            <div className="flex items-center justify-between">
-              <BilingualLabel ar="الغسلات المكتملة" en="Completed Washes" size="md" />
-              <span className="ltr-num text-[12px] font-bold text-[#10B981]">
-                {stats.completedCount} Done
-              </span>
-            </div>
-
-            {stats.completed.length === 0 ? (
-              <div className="carz-card rounded-2xl p-8 text-center flex flex-col items-center gap-2">
-                <Ticket className="w-7 h-7 text-[#94A3B8]/50" />
+                <ReceiptText className="w-5 h-5 text-[#38BDF8] print:hidden" />
                 <BilingualLabel
-                  ar="مفيش غسلات مكتملة في الفترة دي"
-                  en="No completed bookings for this period"
+                  ar="سجل العمليات التفصيلي"
+                  en="Unified Transaction Audit Log"
+                  size="md"
+                  arClassName="print:text-black"
+                  enClassName="print:text-gray-700"
+                />
+              </div>
+
+              {/* Department Filter Pills */}
+              <div className="flex items-center gap-1.5 print:hidden">
+                {(
+                  [
+                    { id: 'all', ar: `الكل (${allTransactions.length})` },
+                    { id: 'car_wash', ar: `المغسلة فقط (${stats.paidWashes.length})` },
+                    { id: 'cafe', ar: `الكافيه فقط (${stats.paidCafeOrders.length})` },
+                  ] as const
+                ).map((pill) => (
+                  <button
+                    key={pill.id}
+                    id={`report-dept-${pill.id}`}
+                    type="button"
+                    onClick={() => setDepartmentFilter(pill.id)}
+                    className={`rounded-xl px-3 py-1.5 text-[12px] font-bold border transition-colors cursor-pointer ${
+                      departmentFilter === pill.id
+                        ? 'bg-[#DC2626] border-[#DC2626] text-white'
+                        : 'bg-[#0B0E14] border-[#263042] text-[#94A3B8] hover:text-white'
+                    }`}
+                  >
+                    {pill.ar}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {filteredTransactions.length === 0 ? (
+              <div className="rounded-xl bg-[#0B0E14] border border-[#263042] p-8 text-center print:bg-white print:border-gray-300">
+                <BilingualLabel
+                  ar="لا توجد عمليات مكتملة في هذه الفترة"
+                  en="No Completed Transactions in This Period"
                   size="sm"
                   align="center"
-                  arClassName="text-[#94A3B8]"
+                  arClassName="print:text-black"
                 />
               </div>
             ) : (
-              <div className="flex flex-col gap-2.5">
-                {stats.completed.map((booking) => {
-                  const sourceMeta =
-                    SOURCE_LABELS[booking.source] ?? SOURCE_LABELS.walk_in;
-                  const SourceIcon = sourceMeta.icon;
+              <div className="overflow-x-auto rounded-xl border border-[#263042] print:border-black print:overflow-visible">
+                <table className="w-full text-start border-collapse min-w-[680px] print:min-w-0">
+                  <thead>
+                    <tr className="bg-[#0B0E14] border-b border-[#263042] text-[11.5px] font-extrabold text-[#94A3B8] print:bg-gray-100 print:text-black print:border-black">
+                      <th className="py-3 px-3 text-start">التاريخ والوقت • Date &amp; Time</th>
+                      <th className="py-3 px-3 text-start">القسم • Dept</th>
+                      <th className="py-3 px-3 text-start">العميل • Customer</th>
+                      <th className="py-3 px-3 text-start">الموظف المسؤول • Staff</th>
+                      <th className="py-3 px-3 text-start">الدفع • Payment</th>
+                      <th className="py-3 px-3 text-end">المبلغ • EGP</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-[#263042]/70 text-[12.5px] print:divide-gray-300">
+                    {filteredTransactions.map((tx) => (
+                      <tr
+                        key={tx.id}
+                        className="hover:bg-[#1A2233]/40 transition-colors print:text-black"
+                      >
+                        <td className="py-3 px-3 whitespace-nowrap">
+                          <span className="ltr-num font-bold text-[#E2E8F0] print:text-black">
+                            {tx.dateTimeLabel}
+                          </span>
+                        </td>
 
-                  return (
-                    <div
-                      key={booking.id}
-                      className="carz-card rounded-2xl p-3.5 flex items-center justify-between gap-3"
-                    >
-                      <div className="flex flex-col gap-1 min-w-0">
-                        <div className="flex items-center gap-2 flex-wrap">
-                          <span className="ltr-num text-[13px] font-black text-[#38BDF8]">
-                            {booking.ticket_code}
-                          </span>
-                          <span className="inline-flex items-center gap-1 text-[13px] font-bold text-white truncate">
-                            <Car className="w-3.5 h-3.5 text-[#94A3B8] shrink-0" />
-                            {booking.car_info || 'سيارة'}
-                          </span>
-                          <span
-                            className={`inline-flex items-center gap-1 rounded-md border px-1.5 py-0.5 text-[10px] font-bold ${sourceMeta.badgeClass}`}
-                          >
-                            <SourceIcon className="w-2.5 h-2.5" />
-                            {sourceMeta.ar}
-                          </span>
-                        </div>
-
-                        <div className="flex items-center gap-2 flex-wrap">
-                          <span className="text-[12px] font-semibold text-[#CBD5E1]">
-                            {booking.service_name_ar}
-                          </span>
-                          {booking.discount_code && (booking.discount_amount ?? 0) > 0 && (
-                            <span className="inline-flex items-center gap-1 rounded-md bg-[#10B981]/15 border border-[#10B981]/35 px-1.5 py-0.5 text-[10px] font-bold text-[#10B981] ltr-num">
-                              <Tag className="w-2.5 h-2.5" />
-                              {booking.discount_code} (-{booking.discount_amount} EGP)
+                        <td className="py-3 px-3 whitespace-nowrap">
+                          <div className="inline-flex items-center gap-1.5">
+                            <span
+                              className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[11px] font-extrabold print:border-gray-400 print:text-black print:bg-transparent ${
+                                tx.department === 'car_wash'
+                                  ? 'bg-[#38BDF8]/15 border-[#38BDF8]/40 text-[#38BDF8]'
+                                  : 'bg-amber-500/15 border-amber-400/45 text-amber-300'
+                              }`}
+                            >
+                              {tx.department === 'car_wash' ? (
+                                <Car className="w-3 h-3 print:hidden" />
+                              ) : (
+                                <Coffee className="w-3 h-3 print:hidden" />
+                              )}
+                              {tx.departmentAr}
                             </span>
-                          )}
-                          {booking.used_free_wash && (
-                            <span className="rounded-md bg-[#38BDF8]/15 border border-[#38BDF8]/35 px-1.5 py-0.5 text-[10px] font-bold text-[#38BDF8]">
-                              FREE WASH
+                            <span className="text-[10.5px] font-semibold text-[#94A3B8] print:text-gray-700">
+                              ({tx.subTagAr})
                             </span>
-                          )}
-                        </div>
-                      </div>
+                          </div>
+                        </td>
 
-                      <span className="ltr-num text-[16px] font-black text-[#10B981] shrink-0">
-                        {booking.total_price} EGP
-                      </span>
-                    </div>
-                  );
-                })}
+                        <td className="py-3 px-3 font-bold text-white print:text-black">
+                          {tx.customerName}
+                        </td>
+
+                        <td className="py-3 px-3 font-semibold text-[#CBD5E1] print:text-black">
+                          {tx.assignedStaffName}
+                        </td>
+
+                        <td className="py-3 px-3 whitespace-nowrap text-[#CBD5E1] print:text-black">
+                          <span className="font-bold">{tx.paymentMethodAr}</span>
+                          <span className="text-[10.5px] text-[#94A3B8] print:text-gray-600">
+                            {' '}
+                            • {tx.paymentMethodEn}
+                          </span>
+                        </td>
+
+                        <td className="py-3 px-3 whitespace-nowrap text-end">
+                          <span className="ltr-num font-black text-[#10B981] print:text-black">
+                            {tx.amount.toLocaleString('en-US')} EGP
+                          </span>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                  <tfoot>
+                    <tr className="bg-[#0B0E14] border-t-2 border-[#263042] font-black text-white print:bg-gray-100 print:text-black print:border-black">
+                      <td colSpan={4} className="py-3 px-3 text-[13px]">
+                        الإجمالي ({filteredTransactions.length} عملية) • Total Transactions
+                      </td>
+                      <td className="py-3 px-3 text-[12px] text-[#94A3B8] print:text-gray-700">
+                        Total EGP
+                      </td>
+                      <td className="py-3 px-3 text-end ltr-num text-[15px] text-[#10B981] print:text-black">
+                        {filteredTotalAmount.toLocaleString('en-US')} EGP
+                      </td>
+                    </tr>
+                  </tfoot>
+                </table>
               </div>
             )}
           </section>

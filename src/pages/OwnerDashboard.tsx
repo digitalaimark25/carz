@@ -136,7 +136,7 @@ export function OwnerDashboard() {
   return (
     <div className="app-viewport bg-[#0B0E14] text-white flex flex-col overflow-hidden">
       {/* Owner Header: Solid #0B0E14 with iOS status-bar/notch safe-area inset + Log Out */}
-      <header className="shrink-0 z-30 bg-[#0B0E14] border-b border-[#263042] pt-[env(safe-area-inset-top)]">
+      <header className="shrink-0 z-30 bg-[#0B0E14] border-b border-[#263042] pt-[env(safe-area-inset-top)] print:hidden">
         <div className="max-w-5xl mx-auto px-4 py-3 flex items-center justify-between gap-3">
           <div className="flex items-center gap-3 min-w-0">
             <img
@@ -187,7 +187,7 @@ export function OwnerDashboard() {
               <section
                 id="owner-maintenance-reminder-banner"
                 role="alert"
-                className="rounded-2xl p-4 bg-[#1D1612] border border-amber-400/55 shadow-[0_10px_28px_-14px_rgba(245,158,11,0.45)] flex flex-col gap-3"
+                className="rounded-2xl p-4 bg-[#1D1612] border border-amber-400/55 shadow-[0_10px_28px_-14px_rgba(245,158,11,0.45)] flex flex-col gap-3 print:hidden"
               >
                 <div className="flex items-start justify-between gap-2">
                   <div className="flex items-center gap-2.5">
@@ -339,7 +339,7 @@ export function OwnerDashboard() {
       {/* Owner Bottom Navigation Bar */}
       <nav
         aria-label="Owner Navigation"
-        className="shrink-0 z-40 bg-[#141923] border-t border-[#263042] pb-[env(safe-area-inset-bottom)]"
+        className="shrink-0 z-40 bg-[#141923] border-t border-[#263042] pb-[env(safe-area-inset-bottom)] print:hidden"
       >
         <div className="max-w-5xl mx-auto flex items-stretch overflow-x-auto no-scrollbar slot-scroll-strip h-[68px]">
           {OWNER_TABS.map((tab) => {

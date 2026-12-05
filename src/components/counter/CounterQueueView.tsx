@@ -22,6 +22,7 @@ import {
   XCircle,
 } from 'lucide-react';
 import { BilingualLabel } from '../BilingualLabel';
+import { useAuth } from '../../context/useAuth';
 import {
   completeBookingTransaction,
   confirmBookingPayment,
@@ -30,7 +31,13 @@ import {
 } from '../../hooks/useBookings';
 import { formatPhoneDisplay, sanitizePhone } from '../../lib/phoneAuth';
 import { formatSlotDateBadge } from '../../lib/storeInfo';
-import type { Booking, BookingSource, BookingStatus, WashService } from '../../types';
+import type {
+  Booking,
+  BookingSource,
+  BookingStatus,
+  StaffActor,
+  WashService,
+} from '../../types';
 
 type QueueFilter = 'all' | 'waiting' | 'washing' | 'ready';
 
@@ -98,6 +105,14 @@ export function CounterQueueView({
   mainServices,
   addonServices,
 }: CounterQueueViewProps) {
+  const { profile } = useAuth();
+  const staffActor: StaffActor | undefined = profile
+    ? {
+        id: profile.phone || profile.uid,
+        name: profile.full_name || 'موظف كارز',
+      }
+    : undefined;
+
   const [queueFilter, setQueueFilter] = useState<QueueFilter>('all');
   const [busyBookingId, setBusyBookingId] = useState<string | null>(null);
   const [walkInOpen, setWalkInOpen] = useState(false);
@@ -138,9 +153,9 @@ export function CounterQueueView({
     setBusyBookingId(booking.id);
     try {
       if (nextStatus === 'completed') {
-        await completeBookingTransaction(booking);
+        await completeBookingTransaction(booking, staffActor);
       } else {
-        await updateBookingStatus(booking, nextStatus);
+        await updateBookingStatus(booking, nextStatus, staffActor);
       }
     } catch (err) {
       console.error('[Carz Counter] Failed updating booking status:', err);
@@ -534,7 +549,7 @@ export function CounterQueueView({
                               onClick={async () => {
                                 setBusyBookingId(booking.id);
                                 try {
-                                  await confirmBookingPayment(booking.id);
+                                  await confirmBookingPayment(booking.id, staffActor);
                                 } finally {
                                   setBusyBookingId(null);
                                 }

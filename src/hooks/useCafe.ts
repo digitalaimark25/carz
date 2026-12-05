@@ -37,6 +37,7 @@ import type {
   CafeOrderSource,
   CafeOrderStatus,
   PaymentMethod,
+  StaffActor,
   UserProfile,
 } from '../types';
 
@@ -123,6 +124,8 @@ function mapDocToCafeOrder(id: string, data: DocumentData): CafeOrder {
     paymentOption,
     paymentMethod,
     status,
+    assignedStaffId: data.assignedStaffId ? String(data.assignedStaffId) : null,
+    assignedStaffName: data.assignedStaffName ? String(data.assignedStaffName) : null,
     createdAt: data.createdAt ?? null,
     updatedAt: data.updatedAt ?? null,
   };
@@ -391,6 +394,7 @@ export interface CreatePosCafeOrderPayload {
   notes: string;
   totalAmount: number;
   paymentMethod: PaymentMethod;
+  staff?: StaffActor;
 }
 
 export interface PosReceiptSnapshot {
@@ -425,6 +429,8 @@ export async function createPosCafeOrder(
     paymentOption: null,
     paymentMethod: payload.paymentMethod,
     status: 'preparing',
+    assignedStaffId: payload.staff?.id ?? null,
+    assignedStaffName: payload.staff?.name ?? null,
     createdAt: serverTimestamp(),
     updatedAt: serverTimestamp(),
   });
@@ -443,12 +449,18 @@ export async function createPosCafeOrder(
 
 export async function updateCafeOrderStatus(
   orderId: string,
-  status: CafeOrderStatus
+  status: CafeOrderStatus,
+  staff?: StaffActor
 ): Promise<void> {
-  await updateDoc(doc(db, 'cafe_orders', orderId), {
+  const patch: Record<string, unknown> = {
     status,
     updatedAt: serverTimestamp(),
-  });
+  };
+  if (staff) {
+    patch.assignedStaffId = staff.id;
+    patch.assignedStaffName = staff.name;
+  }
+  await updateDoc(doc(db, 'cafe_orders', orderId), patch);
 }
 
 /**

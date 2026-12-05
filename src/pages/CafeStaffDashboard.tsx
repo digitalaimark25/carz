@@ -49,9 +49,16 @@ function paymentMethodLabel(method?: PaymentMethod | null): string {
 }
 
 export function CafeStaffDashboard() {
-  const { signOut } = useAuth();
+  const { profile, signOut } = useAuth();
   const { availableItems, loading: menuLoading } = useCafeMenu(true);
   const { activeOrders, todaySalesEgp, loading: ordersLoading } = useCafeOrders(true);
+
+  const staffActor = profile
+    ? {
+        id: profile.phone || profile.uid,
+        name: profile.full_name || 'موظف الكافيه',
+      }
+    : undefined;
 
   const [busyOrderId, setBusyOrderId] = useState<string | null>(null);
 
@@ -118,6 +125,7 @@ export function CafeStaffDashboard() {
         notes: posNotes,
         totalAmount: cartTotal,
         paymentMethod: posPaymentMethod,
+        staff: staffActor,
       });
       setReceipt(createdReceipt);
     } catch (err) {
@@ -141,7 +149,7 @@ export function CafeStaffDashboard() {
   ) => {
     setBusyOrderId(orderId);
     try {
-      await updateCafeOrderStatus(orderId, status);
+      await updateCafeOrderStatus(orderId, status, staffActor);
     } catch (err) {
       console.error('[Carz Cafe] Status update error:', err);
     } finally {
