@@ -1,5 +1,6 @@
 import { lazy, Suspense, useEffect } from 'react';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
+import { PWAInstallBanner } from './components/PWAInstallBanner';
 import { AuthProvider } from './context/AuthContext';
 import { useAuth } from './context/useAuth';
 import { AuthPage } from './pages/AuthPage';
@@ -112,6 +113,7 @@ export function App() {
   return (
     <AuthProvider>
       <BootSplashController />
+      <PWAInstallBanner />
       <BrowserRouter>
         <Routes>
           <Route path="/" element={<RoleAwareHomeRoute />} />
