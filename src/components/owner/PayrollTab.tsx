@@ -27,7 +27,9 @@ import {
   deletePayrollEntry,
   getPayrollTotals,
   settleAndResetMonth,
+  STAFF_SUBROLE_META,
   updateStaffBaseSalary,
+  updateStaffSubRole,
 } from '../../hooks/usePayroll';
 import { formatPhoneDisplay } from '../../lib/phoneAuth';
 import { getLocalDateKey } from '../../lib/storeInfo';
@@ -35,7 +37,15 @@ import type {
   BilingualMessage,
   PayrollEntryType,
   PayrollRecord,
+  PayrollStaffTag,
 } from '../../types';
+
+const PAYROLL_SUBROLE_OPTIONS: PayrollStaffTag[] = [
+  'manager',
+  'receptionist',
+  'washing_staff',
+  'cafe_staff',
+];
 
 interface PayrollTabProps {
   records: PayrollRecord[];
@@ -57,6 +67,7 @@ export function PayrollTab({ records, summary, loading, onBack }: PayrollTabProp
   const [staffName, setStaffName] = useState('');
   const [staffPhone, setStaffPhone] = useState('');
   const [staffBaseSalary, setStaffBaseSalary] = useState('');
+  const [staffSubRole, setStaffSubRole] = useState<PayrollStaffTag>('washing_staff');
   const [staffSubmitting, setStaffSubmitting] = useState(false);
   const [staffError, setStaffError] = useState<BilingualMessage | null>(null);
 
@@ -64,6 +75,7 @@ export function PayrollTab({ records, summary, loading, onBack }: PayrollTabProp
   const [busyId, setBusyId] = useState<string | null>(null);
   const [editingSalaryId, setEditingSalaryId] = useState<string | null>(null);
   const [salaryDraft, setSalaryDraft] = useState('');
+  const [editingSubRoleId, setEditingSubRoleId] = useState<string | null>(null);
 
   // Inline Add Advance / Deduction form per employee
   const [entryFormStaffId, setEntryFormStaffId] = useState<string | null>(null);
@@ -91,10 +103,12 @@ export function PayrollTab({ records, summary, loading, onBack }: PayrollTabProp
         name: staffName.trim(),
         phone: staffPhone,
         baseSalary: Number(staffBaseSalary) || 0,
+        staffSubRole,
       });
       setStaffName('');
       setStaffPhone('');
       setStaffBaseSalary('');
+      setStaffSubRole('washing_staff');
       setAddStaffOpen(false);
     } catch (err) {
       console.error('[Carz Payroll] Add staff error:', err);
@@ -104,6 +118,19 @@ export function PayrollTab({ records, summary, loading, onBack }: PayrollTabProp
       });
     } finally {
       setStaffSubmitting(false);
+    }
+  };
+
+  const handleSaveSubRole = async (record: PayrollRecord, nextSubRole: PayrollStaffTag) => {
+    setEditingSubRoleId(null);
+    if (nextSubRole === record.staffSubRole) return;
+    setBusyId(record.id);
+    try {
+      await updateStaffSubRole(record, nextSubRole);
+    } catch (err) {
+      console.error('[Carz Payroll] Update sub-role error:', err);
+    } finally {
+      setBusyId(null);
     }
   };
 
@@ -325,6 +352,25 @@ export function PayrollTab({ records, summary, loading, onBack }: PayrollTabProp
             </div>
           </div>
 
+          {/* Subcategory Selector for Offline Worker */}
+          <div className="flex flex-col gap-1.5">
+            <label htmlFor="payroll-staff-subrole">
+              <BilingualLabel ar="المسمى الوظيفي" en="Job Title / Role" size="xs" />
+            </label>
+            <select
+              id="payroll-staff-subrole"
+              value={staffSubRole}
+              onChange={(e) => setStaffSubRole(e.target.value as PayrollStaffTag)}
+              className="carz-input w-full rounded-xl px-3.5 py-2.5 text-[15px] font-bold cursor-pointer"
+            >
+              {PAYROLL_SUBROLE_OPTIONS.map((opt) => (
+                <option key={opt} value={opt} className="bg-[#0B0E14] text-white">
+                  {STAFF_SUBROLE_META[opt].ar} • {STAFF_SUBROLE_META[opt].en}
+                </option>
+              ))}
+            </select>
+          </div>
+
           {staffError && (
             <div className="rounded-xl bg-[#DC2626]/12 border border-[#DC2626]/40 px-3.5 py-2">
               <BilingualLabel
@@ -386,10 +432,12 @@ export function PayrollTab({ records, summary, loading, onBack }: PayrollTabProp
               const isOverDeducted = netRemaining < 0;
               const isBusy = busyId === record.id;
               const isEditingSalary = editingSalaryId === record.id;
+              const isEditingSubRole = editingSubRoleId === record.id;
               const isAddingEntry = entryFormStaffId === record.id;
               const isExpanded = expandedId === record.id;
               const isConfirmingSettle = confirmSettleId === record.id;
               const isConfirmingDelete = confirmDeleteStaffId === record.id;
+              const roleMeta = STAFF_SUBROLE_META[record.staffSubRole ?? 'washing_staff'];
 
               return (
                 <article
@@ -403,15 +451,22 @@ export function PayrollTab({ records, summary, loading, onBack }: PayrollTabProp
                         <h3 className="text-[17px] font-black text-white leading-tight truncate">
                           {record.name}
                         </h3>
-                        <span
-                          className={`rounded-md border px-2 py-0.5 text-[10px] font-bold ${
-                            record.isOfflineWorker
-                              ? 'bg-[#1A2233] border-[#2D3B52] text-[#CBD5E1]'
-                              : 'bg-[#38BDF8]/12 border-[#38BDF8]/35 text-[#38BDF8]'
-                          }`}
+                        <button
+                          id={`payroll-subrole-badge-${record.id}`}
+                          type="button"
+                          onClick={() =>
+                            setEditingSubRoleId((prev) =>
+                              prev === record.id ? null : record.id
+                            )
+                          }
+                          title="Tap to change job title / role"
+                          className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[10.5px] font-extrabold transition-opacity hover:opacity-90 cursor-pointer ${roleMeta.badgeClass}`}
                         >
-                          {record.isOfflineWorker ? 'عامل • Offline' : 'موظف • Staff'}
-                        </span>
+                          <span>
+                            {roleMeta.ar} • {roleMeta.en}
+                          </span>
+                          <Pencil className="w-2.5 h-2.5 opacity-75" />
+                        </button>
                       </div>
 
                       {record.phone && (
@@ -451,6 +506,47 @@ export function PayrollTab({ records, summary, loading, onBack }: PayrollTabProp
                       )}
                     </div>
                   </div>
+
+                  {/* Inline Edit Subcategory Strip */}
+                  {isEditingSubRole && (
+                    <div className="rounded-xl bg-[#0B0E14] border border-[#38BDF8]/50 p-2.5 flex flex-col gap-2">
+                      <div className="flex items-center justify-between">
+                        <BilingualLabel
+                          ar="تغيير المسمى الوظيفي"
+                          en="Change Job Title / Role"
+                          size="xs"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => setEditingSubRoleId(null)}
+                          className="text-[#94A3B8] hover:text-white cursor-pointer"
+                        >
+                          <X className="w-4 h-4" />
+                        </button>
+                      </div>
+                      <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
+                        {PAYROLL_SUBROLE_OPTIONS.map((opt) => {
+                          const meta = STAFF_SUBROLE_META[opt];
+                          const active = record.staffSubRole === opt;
+                          return (
+                            <button
+                              key={opt}
+                              type="button"
+                              disabled={isBusy}
+                              onClick={() => void handleSaveSubRole(record, opt)}
+                              className={`rounded-lg py-2 px-2 border text-[11px] font-extrabold transition-all cursor-pointer ${
+                                active
+                                  ? meta.badgeClass
+                                  : 'bg-[#141923] border-[#263042] text-[#CBD5E1] hover:border-[#36455E]'
+                              }`}
+                            >
+                              {meta.ar}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
 
                   {/* Inline Edit Base Salary Strip */}
                   {isEditingSalary && (

@@ -10,7 +10,7 @@ import {
   type DocumentData,
 } from 'firebase/firestore';
 import { db } from '../lib/firebase';
-import type { UserRole } from '../types';
+import type { PayrollStaffTag, StaffSubRole, UserRole } from '../types';
 
 export interface ManagedUser {
   docId: string;
@@ -19,9 +19,17 @@ export interface ManagedUser {
   phone: string;
   carInfo: string;
   role: UserRole;
+  staffSubRole: StaffSubRole | null;
 }
 
 export type AssignableRole = 'staff' | 'cafe_staff' | 'customer';
+
+export function normalizeStaffSubRole(raw: unknown): StaffSubRole {
+  if (raw === 'manager' || raw === 'receptionist' || raw === 'washing_staff') {
+    return raw;
+  }
+  return 'washing_staff';
+}
 
 function normalizeRole(raw: unknown): UserRole {
   if (
@@ -36,13 +44,18 @@ function normalizeRole(raw: unknown): UserRole {
 }
 
 function mapDocToManagedUser(docId: string, data: DocumentData): ManagedUser {
+  const role = normalizeRole(data.role);
   return {
     docId,
     uid: String(data.uid ?? docId),
     fullName: String(data.full_name ?? 'مستخدم كارز').trim() || 'مستخدم كارز',
     phone: String(data.phone ?? docId).trim(),
     carInfo: String(data.car_info ?? '').trim(),
-    role: normalizeRole(data.role),
+    role,
+    staffSubRole:
+      role === 'staff' || role === 'admin'
+        ? normalizeStaffSubRole(data.staffSubRole)
+        : null,
   };
 }
 
@@ -94,36 +107,55 @@ export function useTeamRoles(enabled = true) {
 }
 
 /**
- * Updates a non-owner user's role in Firestore `users/{docId}`.
- * Bonus: when assigning 'staff' or 'cafe_staff', ensures a `payroll` profile doc exists.
+ * Updates a non-owner user's role (and optional `staffSubRole` for wash staff) in Firestore `users/{docId}`.
+ * Syncs `staffSubRole` to `payroll/{docId}` when assigning `'staff'` or `'cafe_staff'`.
  */
 export async function assignUserRole(
   target: ManagedUser,
-  nextRole: AssignableRole
+  nextRole: AssignableRole,
+  staffSubRole: StaffSubRole = 'washing_staff'
 ): Promise<void> {
   if (target.role === 'owner') {
     throw new Error('CANNOT_MODIFY_OWNER');
   }
 
-  await updateDoc(doc(db, 'users', target.docId), {
+  const userPatch: Record<string, unknown> = {
     role: nextRole,
+    staffSubRole: nextRole === 'staff' ? staffSubRole : null,
     updatedAt: serverTimestamp(),
-  });
+  };
+
+  await updateDoc(doc(db, 'users', target.docId), userPatch);
 
   if (nextRole === 'staff' || nextRole === 'cafe_staff') {
+    const payrollSubRole: PayrollStaffTag =
+      nextRole === 'cafe_staff' ? 'cafe_staff' : staffSubRole;
     const payrollRef = doc(db, 'payroll', target.docId);
     const existing = await getDoc(payrollRef);
+
     if (!existing.exists()) {
       await setDoc(payrollRef, {
         staffId: target.docId,
         name: target.fullName,
         phone: target.phone,
         baseSalary: 0,
+        staffSubRole: payrollSubRole,
         entries: [],
         archives: [],
         isOfflineWorker: false,
         updatedAt: serverTimestamp(),
       });
+    } else {
+      await setDoc(
+        payrollRef,
+        {
+          name: target.fullName,
+          phone: target.phone,
+          staffSubRole: payrollSubRole,
+          updatedAt: serverTimestamp(),
+        },
+        { merge: true }
+      );
     }
   }
 }

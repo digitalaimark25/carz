@@ -8,6 +8,7 @@ import {
   query,
   serverTimestamp,
   setDoc,
+  updateDoc,
   where,
   type DocumentData,
 } from 'firebase/firestore';
@@ -18,7 +19,46 @@ import type {
   PayrollEntry,
   PayrollEntryType,
   PayrollRecord,
+  PayrollStaffTag,
 } from '../types';
+
+export const STAFF_SUBROLE_META: Record<
+  PayrollStaffTag,
+  { ar: string; en: string; badgeClass: string }
+> = {
+  manager: {
+    ar: 'مدير شيفت',
+    en: 'Shift Manager',
+    badgeClass: 'bg-purple-500/18 border-purple-400/50 text-purple-200',
+  },
+  receptionist: {
+    ar: 'ريسبشن',
+    en: 'Receptionist',
+    badgeClass: 'bg-emerald-500/15 border-emerald-400/45 text-emerald-300',
+  },
+  washing_staff: {
+    ar: 'عامل غسيل',
+    en: 'Washing Staff',
+    badgeClass: 'bg-[#38BDF8]/15 border-[#38BDF8]/40 text-[#38BDF8]',
+  },
+  cafe_staff: {
+    ar: 'موظف كافيه',
+    en: 'Cafe Staff',
+    badgeClass: 'bg-amber-500/18 border-amber-400/50 text-amber-300',
+  },
+};
+
+export function normalizePayrollSubRole(raw: unknown): PayrollStaffTag {
+  if (
+    raw === 'manager' ||
+    raw === 'receptionist' ||
+    raw === 'washing_staff' ||
+    raw === 'cafe_staff'
+  ) {
+    return raw;
+  }
+  return 'washing_staff';
+}
 
 function normalizeEntries(raw: unknown): PayrollEntry[] {
   if (!Array.isArray(raw)) return [];
@@ -59,6 +99,7 @@ function mapDocToPayrollRecord(id: string, data: DocumentData): PayrollRecord {
     name: String(data.name ?? ''),
     phone: String(data.phone ?? ''),
     baseSalary: Number(data.baseSalary ?? 0),
+    staffSubRole: normalizePayrollSubRole(data.staffSubRole),
     entries: normalizeEntries(data.entries),
     archives: normalizeArchives(data.archives),
     isOfflineWorker: Boolean(data.isOfflineWorker),
@@ -76,6 +117,7 @@ export interface AddOfflineStaffInput {
   name: string;
   phone: string;
   baseSalary: number;
+  staffSubRole?: PayrollStaffTag;
 }
 
 export async function addOfflineStaffMember(input: AddOfflineStaffInput): Promise<void> {
@@ -84,12 +126,14 @@ export async function addOfflineStaffMember(input: AddOfflineStaffInput): Promis
 
   const phone = sanitizePhone(input.phone);
   const baseSalary = Math.max(0, Number.isFinite(input.baseSalary) ? input.baseSalary : 0);
+  const staffSubRole: PayrollStaffTag = input.staffSubRole ?? 'washing_staff';
 
   await addDoc(collection(db, 'payroll'), {
     staffId: phone || `offline_${Date.now()}`,
     name,
     phone,
     baseSalary,
+    staffSubRole,
     entries: [],
     archives: [],
     isOfflineWorker: true,
@@ -109,6 +153,7 @@ export async function updateStaffBaseSalary(
       name: record.name,
       phone: record.phone,
       baseSalary: safeSalary,
+      staffSubRole: record.staffSubRole,
       entries: record.entries,
       archives: record.archives,
       isOfflineWorker: record.isOfflineWorker,
@@ -116,6 +161,40 @@ export async function updateStaffBaseSalary(
     },
     { merge: true }
   );
+}
+
+export async function updateStaffSubRole(
+  record: PayrollRecord,
+  nextSubRole: PayrollStaffTag
+): Promise<void> {
+  await setDoc(
+    doc(db, 'payroll', record.id),
+    {
+      staffId: record.staffId,
+      name: record.name,
+      phone: record.phone,
+      baseSalary: record.baseSalary,
+      staffSubRole: nextSubRole,
+      entries: record.entries,
+      archives: record.archives,
+      isOfflineWorker: record.isOfflineWorker,
+      updatedAt: serverTimestamp(),
+    },
+    { merge: true }
+  );
+
+  // Sync subcategory back to Firestore `users` doc for app-linked staff accounts
+  if (!record.isOfflineWorker) {
+    try {
+      await updateDoc(doc(db, 'users', record.id), {
+        role: nextSubRole === 'cafe_staff' ? 'cafe_staff' : 'staff',
+        staffSubRole: nextSubRole === 'cafe_staff' ? null : nextSubRole,
+        updatedAt: serverTimestamp(),
+      });
+    } catch (err) {
+      console.warn('[Carz Payroll] Could not sync staffSubRole to users doc:', err);
+    }
+  }
 }
 
 export interface AddPayrollEntryInput {
@@ -213,7 +292,7 @@ export async function deleteOfflineStaffMember(recordId: string): Promise<void> 
 export function usePayroll(enabled = true) {
   const [payrollDocs, setPayrollDocs] = useState<PayrollRecord[]>([]);
   const [staffUsers, setStaffUsers] = useState<
-    Array<{ id: string; name: string; phone: string }>
+    Array<{ id: string; name: string; phone: string; staffSubRole: PayrollStaffTag }>
   >([]);
   const [payrollLoaded, setPayrollLoaded] = useState(false);
 
@@ -242,10 +321,15 @@ export function usePayroll(enabled = true) {
         setStaffUsers(
           snap.docs.map((d) => {
             const data = d.data();
+            const derivedSubRole: PayrollStaffTag =
+              data.role === 'cafe_staff'
+                ? 'cafe_staff'
+                : normalizePayrollSubRole(data.staffSubRole);
             return {
               id: d.id,
               name: String(data.full_name ?? 'موظف كارز'),
               phone: String(data.phone ?? d.id),
+              staffSubRole: derivedSubRole,
             };
           })
         );
@@ -261,7 +345,7 @@ export function usePayroll(enabled = true) {
     };
   }, [enabled]);
 
-  // Merge app staff (`users` where role == 'staff') with Firestore `payroll` records
+  // Merge app staff (`users` where role in ['staff', 'cafe_staff']) with Firestore `payroll` records
   const records = useMemo(() => {
     if (!enabled) return [];
     const byId = new Map<string, PayrollRecord>();
@@ -277,6 +361,7 @@ export function usePayroll(enabled = true) {
           ...existing,
           name: existing.name || staff.name,
           phone: existing.phone || staff.phone,
+          staffSubRole: staff.staffSubRole,
           isOfflineWorker: false,
         });
       } else {
@@ -286,6 +371,7 @@ export function usePayroll(enabled = true) {
           name: staff.name,
           phone: staff.phone,
           baseSalary: 0,
+          staffSubRole: staff.staffSubRole,
           entries: [],
           archives: [],
           isOfflineWorker: false,

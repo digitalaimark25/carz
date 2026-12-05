@@ -26,6 +26,10 @@ export interface Discount {
 
 export type UserRole = 'customer' | 'staff' | 'cafe_staff' | 'admin' | 'owner';
 
+export type StaffSubRole = 'manager' | 'receptionist' | 'washing_staff';
+
+export type PayrollStaffTag = StaffSubRole | 'cafe_staff';
+
 export interface UserProfile {
   uid: string;
   full_name: string;
@@ -34,6 +38,7 @@ export interface UserProfile {
   stamps: number;
   free_washes: number;
   role: UserRole;
+  staffSubRole?: StaffSubRole | null;
   created_at?: Timestamp | null;
 }
 
@@ -141,6 +146,7 @@ export interface PayrollRecord {
   name: string;
   phone: string;
   baseSalary: number;
+  staffSubRole: PayrollStaffTag;
   entries: PayrollEntry[];
   archives: PayrollArchiveSummary[];
   isOfflineWorker: boolean;

@@ -15,13 +15,14 @@ import {
   X,
 } from 'lucide-react';
 import { BilingualLabel } from '../BilingualLabel';
+import { STAFF_SUBROLE_META } from '../../hooks/usePayroll';
 import {
   assignUserRole,
   type AssignableRole,
   type ManagedUser,
 } from '../../hooks/useTeamRoles';
 import { formatPhoneDisplay } from '../../lib/phoneAuth';
-import type { BilingualMessage, UserRole } from '../../types';
+import type { BilingualMessage, StaffSubRole, UserRole } from '../../types';
 
 interface TeamRolesTabProps {
   users: ManagedUser[];
@@ -91,6 +92,8 @@ const ASSIGNABLE_ROLE_OPTIONS: Array<{
   },
 ];
 
+const STAFF_SUBROLE_OPTIONS: StaffSubRole[] = ['manager', 'receptionist', 'washing_staff'];
+
 export function TeamRolesTab({
   users,
   washStaff,
@@ -100,6 +103,7 @@ export function TeamRolesTab({
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedUserId, setSelectedUserId] = useState<string | null>(null);
   const [draftRole, setDraftRole] = useState<AssignableRole>('staff');
+  const [draftSubRole, setDraftSubRole] = useState<StaffSubRole>('washing_staff');
   const [rosterFilter, setRosterFilter] = useState<'all' | 'staff' | 'cafe_staff'>('all');
   const [saving, setSaving] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
@@ -138,6 +142,7 @@ export function TeamRolesTab({
           ? 'staff'
           : 'staff'
     );
+    setDraftSubRole(user.staffSubRole ?? 'washing_staff');
     setFeedback(null);
   };
 
@@ -146,8 +151,11 @@ export function TeamRolesTab({
     setSaving(true);
     setFeedback(null);
     try {
-      await assignUserRole(selectedUser, draftRole);
-      const roleLabel = ROLE_BADGE_META[draftRole];
+      await assignUserRole(selectedUser, draftRole, draftSubRole);
+      const roleLabel =
+        draftRole === 'staff'
+          ? STAFF_SUBROLE_META[draftSubRole]
+          : ROLE_BADGE_META[draftRole];
       setFeedback({
         type: 'success',
         msg: {
@@ -404,6 +412,44 @@ export function TeamRolesTab({
               })}
             </div>
 
+            {/* 3-Tile Subcategory Selector for Car Wash Staff */}
+            {draftRole === 'staff' && (
+              <div className="flex flex-col gap-2 pt-1 border-t border-[#263042]">
+                <BilingualLabel
+                  ar="المسمى الوظيفي داخل المغسلة"
+                  en="Wash Staff Job Title (Same Permissions)"
+                  size="xs"
+                />
+                <div className="grid grid-cols-3 gap-2">
+                  {STAFF_SUBROLE_OPTIONS.map((subKey) => {
+                    const meta = STAFF_SUBROLE_META[subKey];
+                    const selected = draftSubRole === subKey;
+                    return (
+                      <button
+                        key={subKey}
+                        id={`team-subrole-${subKey}`}
+                        type="button"
+                        onClick={() => setDraftSubRole(subKey)}
+                        className={`rounded-xl py-2.5 px-2 border flex flex-col items-center justify-center transition-all cursor-pointer ${
+                          selected
+                            ? meta.badgeClass
+                            : 'bg-[#141923] border-[#263042] text-[#94A3B8] hover:border-[#36455E]'
+                        }`}
+                      >
+                        <BilingualLabel
+                          ar={meta.ar}
+                          en={meta.en}
+                          size="xs"
+                          align="center"
+                          arClassName={selected ? 'text-white' : 'text-[#CBD5E1]'}
+                        />
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
             <button
               id="team-confirm-assign-btn"
               type="button"
@@ -509,16 +555,25 @@ export function TeamRolesTab({
                   <div className="flex flex-col gap-2">
                     {washStaff.map((member) => {
                       const isBusy = busyId === member.docId;
+                      const subMeta =
+                        STAFF_SUBROLE_META[member.staffSubRole ?? 'washing_staff'];
                       return (
                         <div
                           key={member.docId}
                           className="rounded-xl bg-[#0B0E14] border border-[#263042] p-3 flex items-center justify-between gap-2"
                         >
                           <div className="min-w-0">
-                            <span className="text-[14px] font-extrabold text-white block truncate">
-                              {member.fullName}
-                            </span>
-                            <span className="ltr-num text-[12px] text-[#94A3B8] inline-flex items-center gap-1">
+                            <div className="flex items-center gap-1.5 flex-wrap">
+                              <span className="text-[14px] font-extrabold text-white truncate">
+                                {member.fullName}
+                              </span>
+                              <span
+                                className={`rounded-md border px-2 py-0.5 text-[10px] font-extrabold ${subMeta.badgeClass}`}
+                              >
+                                {subMeta.ar} • {subMeta.en}
+                              </span>
+                            </div>
+                            <span className="ltr-num text-[12px] text-[#94A3B8] inline-flex items-center gap-1 mt-0.5">
                               <Phone className="w-3 h-3" />
                               {formatPhoneDisplay(member.phone)}
                             </span>
