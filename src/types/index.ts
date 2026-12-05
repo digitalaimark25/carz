@@ -24,7 +24,7 @@ export interface Discount {
   created_at?: Timestamp | null;
 }
 
-export type UserRole = 'customer' | 'staff' | 'admin' | 'owner';
+export type UserRole = 'customer' | 'staff' | 'cafe_staff' | 'admin' | 'owner';
 
 export interface UserProfile {
   uid: string;
@@ -136,6 +136,51 @@ export interface PayrollRecord {
   entries: PayrollEntry[];
   archives: PayrollArchiveSummary[];
   isOfflineWorker: boolean;
+  updatedAt?: Timestamp | null;
+}
+
+export type CafeCategory = 'hot_drinks' | 'cold_drinks' | 'snacks';
+
+export interface CafeMenuItem {
+  id: string;
+  name: string;
+  price: number;
+  category: CafeCategory;
+  badgeText: string;
+  available: boolean;
+  createdAt?: Timestamp | null;
+  updatedAt?: Timestamp | null;
+}
+
+export type CafeOrderSource = 'app' | 'pos';
+
+export type CafeAppPaymentOption = 'cash_lounge' | 'add_to_wash_bill';
+
+export type CafeOrderStatus = 'pending' | 'preparing' | 'delivered';
+
+export interface CafeOrderItem {
+  menuItemId: string;
+  name: string;
+  price: number;
+  quantity: number;
+}
+
+export interface CafeOrder {
+  id: string;
+  orderNumber: string;
+  orderSource: CafeOrderSource;
+  bookingId?: string | null;
+  customerId?: string | null;
+  customerName: string;
+  customerPhone?: string;
+  carInfo?: string;
+  items: CafeOrderItem[];
+  notes: string;
+  totalAmount: number;
+  paymentOption?: CafeAppPaymentOption | null;
+  paymentMethod?: PaymentMethod | null;
+  status: CafeOrderStatus;
+  createdAt?: Timestamp | null;
   updatedAt?: Timestamp | null;
 }
 

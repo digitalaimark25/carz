@@ -13,6 +13,10 @@ import {
   useSlotAvailability,
 } from '../hooks/useBookings';
 import {
+  useCafeMenu,
+  useCustomerBookingCafeOrders,
+} from '../hooks/useCafe';
+import {
   calculateDiscountAmount,
   lookupActiveDiscount,
 } from '../hooks/useDiscounts';
@@ -39,6 +43,11 @@ export function CustomerApp() {
     completedBookings,
     loading: bookingsLoading,
   } = useCustomerBookings(user?.uid);
+  const { availableItems: availableCafeItems } = useCafeMenu(Boolean(user));
+  const { orders: bookingCafeOrders } = useCustomerBookingCafeOrders(
+    user?.uid,
+    activeBooking?.id
+  );
 
   const bookingDays = useMemo(() => buildBookingDays(), []);
   const dateKeys = useMemo(() => bookingDays.map((d) => d.dateKey), [bookingDays]);
@@ -299,6 +308,9 @@ export function CustomerApp() {
       {activeTab === 'status' && (
         <StatusTab
           activeBooking={activeBooking}
+          availableCafeItems={availableCafeItems}
+          bookingCafeOrders={bookingCafeOrders}
+          customerId={user?.uid ?? ''}
           loading={bookingsLoading}
           cancelling={cancelling}
           onGoToReserve={() => setActiveTab('book')}

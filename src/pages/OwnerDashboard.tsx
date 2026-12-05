@@ -4,6 +4,7 @@ import {
   Banknote,
   BarChart3,
   Car,
+  Coffee,
   LogOut,
   Package,
   SlidersHorizontal,
@@ -13,6 +14,7 @@ import {
 } from 'lucide-react';
 import { BilingualLabel } from '../components/BilingualLabel';
 import { CounterQueueView } from '../components/counter/CounterQueueView';
+import { CafeMenuTab } from '../components/owner/CafeMenuTab';
 import { DiscountsTab } from '../components/owner/DiscountsTab';
 import { MaintenanceTab } from '../components/owner/MaintenanceTab';
 import { PaymentVerificationSection } from '../components/owner/PaymentVerificationSection';
@@ -22,6 +24,7 @@ import { ServicesTab } from '../components/owner/ServicesTab';
 import { StorageTab } from '../components/owner/StorageTab';
 import { useAuth } from '../context/useAuth';
 import { useAllBookings } from '../hooks/useBookings';
+import { useCafeMenu, useCafeOrders } from '../hooks/useCafe';
 import { useDiscounts } from '../hooks/useDiscounts';
 import {
   getMaintenanceStatus,
@@ -34,6 +37,7 @@ import { useServices } from '../hooks/useServices';
 type OwnerTab =
   | 'queue'
   | 'reports'
+  | 'cafe'
   | 'storage'
   | 'maintenance'
   | 'payroll'
@@ -48,6 +52,7 @@ const OWNER_TABS: Array<{
 }> = [
   { id: 'queue', ar: 'الطابور', en: 'Queue', icon: Car },
   { id: 'reports', ar: 'التقارير', en: 'Reports', icon: BarChart3 },
+  { id: 'cafe', ar: 'الكافيه', en: 'Cafe', icon: Coffee },
   { id: 'storage', ar: 'المخزون', en: 'Storage', icon: Package },
   { id: 'maintenance', ar: 'الصيانة', en: 'Maint.', icon: Wrench },
   { id: 'payroll', ar: 'الرواتب', en: 'Payroll', icon: Banknote },
@@ -98,6 +103,14 @@ export function OwnerDashboard() {
     summary: payrollSummary,
     loading: payrollLoading,
   } = usePayroll(true);
+
+  const {
+    items: cafeMenuItems,
+    activeCount: cafeActiveCount,
+    loading: cafeMenuLoading,
+  } = useCafeMenu(true);
+
+  const { orders: cafeOrders } = useCafeOrders(true);
 
   const pendingPaymentsCount = bookings.filter(
     (b) => b.paymentStatus === 'pending_verification'
@@ -246,8 +259,20 @@ export function OwnerDashboard() {
           {activeTab === 'reports' && (
             <>
               <PaymentVerificationSection bookings={bookings} />
-              <ReportsTab bookings={bookings} loading={bookingsLoading} />
+              <ReportsTab
+                bookings={bookings}
+                cafeOrders={cafeOrders}
+                loading={bookingsLoading}
+              />
             </>
+          )}
+
+          {activeTab === 'cafe' && (
+            <CafeMenuTab
+              items={cafeMenuItems}
+              activeCount={cafeActiveCount}
+              loading={cafeMenuLoading}
+            />
           )}
 
           {activeTab === 'storage' && (
@@ -327,6 +352,11 @@ export function OwnerDashboard() {
                   {tab.id === 'reports' && pendingPaymentsCount > 0 && (
                     <span className="ltr-num absolute -top-1.5 -left-2.5 min-w-[16px] h-4 px-1 rounded-full bg-[#DC2626] text-white text-[10px] font-black flex items-center justify-center ring-2 ring-[#141923]">
                       {pendingPaymentsCount}
+                    </span>
+                  )}
+                  {tab.id === 'cafe' && cafeActiveCount > 0 && (
+                    <span className="ltr-num absolute -top-1.5 -left-2.5 min-w-[16px] h-4 px-1 rounded-full bg-amber-400 text-[#0B0E14] text-[10px] font-black flex items-center justify-center ring-2 ring-[#141923]">
+                      {cafeActiveCount}
                     </span>
                   )}
                   {tab.id === 'storage' && lowStockCount > 0 && (

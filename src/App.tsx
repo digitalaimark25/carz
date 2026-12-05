@@ -3,6 +3,7 @@ import { Loader2 } from 'lucide-react';
 import { AuthProvider } from './context/AuthContext';
 import { useAuth } from './context/useAuth';
 import { AuthPage } from './pages/AuthPage';
+import { CafeStaffDashboard } from './pages/CafeStaffDashboard';
 import { CounterDashboard } from './pages/CounterDashboard';
 import { CustomerApp } from './pages/CustomerApp';
 import { OwnerDashboard } from './pages/OwnerDashboard';
@@ -34,6 +35,9 @@ function RoleAwareHomeRoute() {
 
   if (profile?.role === 'owner') {
     return <OwnerDashboard />;
+  }
+  if (profile?.role === 'cafe_staff') {
+    return <CafeStaffDashboard />;
   }
   if (profile?.role === 'staff' || profile?.role === 'admin') {
     return <CounterDashboard />;

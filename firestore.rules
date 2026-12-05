@@ -26,10 +26,14 @@ service cloud.firestore {
       );
     }
 
+    function isCafeStaff() {
+      return isSignedIn() && userDoc().role == 'cafe_staff';
+    }
+
     // Users collection (keyed by sanitized phone number)
     match /users/{phoneId} {
       allow read: if isSignedIn() && (phoneId == phoneFromAuth() || isStaffOrOwner());
-      allow create: if isSignedIn() && phoneId == phoneFromAuth();
+      allow create: if isSignedIn() && (phoneId == phoneFromAuth() || isOwner());
       allow update: if isSignedIn() && (phoneId == phoneFromAuth() || isStaffOrOwner());
       allow delete: if isSignedIn() && (phoneId == request.auth.uid || isOwner());
     }
@@ -69,6 +73,23 @@ service cloud.firestore {
     // Payroll collection (full read/write for authenticated Owner accounts)
     match /payroll/{docId} {
       allow read, write: if isOwner();
+    }
+
+    // Mini-Cafe Menu collection (owner full read/write; customers & cafe_staff read)
+    match /cafe_menu/{itemId} {
+      allow read: if isSignedIn();
+      allow write: if isOwner();
+    }
+
+    // Mini-Cafe Orders collection (owner & cafe_staff full read/write; customers create/read own)
+    match /cafe_orders/{orderId} {
+      allow read: if isOwner() || isCafeStaff() || (
+        isSignedIn() && resource.data.customerId == request.auth.uid
+      );
+      allow create: if isOwner() || isCafeStaff() || (
+        isSignedIn() && request.resource.data.customerId == request.auth.uid
+      );
+      allow update, delete: if isOwner() || isCafeStaff();
     }
   }
 }

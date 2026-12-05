@@ -14,16 +14,20 @@ import {
   XCircle,
 } from 'lucide-react';
 import { BilingualLabel } from '../BilingualLabel';
+import { LoungeCafeSection } from './LoungeCafeSection';
 import { PickupPaymentCard } from './PickupPaymentCard';
 import {
   CARZ_STORE,
   formatSlotDateBadge,
   getGuestCancellationState,
 } from '../../lib/storeInfo';
-import type { Booking } from '../../types';
+import type { Booking, CafeMenuItem, CafeOrder } from '../../types';
 
 interface StatusTabProps {
   activeBooking: Booking | null;
+  availableCafeItems: CafeMenuItem[];
+  bookingCafeOrders: CafeOrder[];
+  customerId: string;
   loading: boolean;
   cancelling: boolean;
   onGoToReserve: () => void;
@@ -68,6 +72,9 @@ function getStepIndex(status: Booking['status']): number {
 
 export function StatusTab({
   activeBooking,
+  availableCafeItems,
+  bookingCafeOrders,
+  customerId,
   loading,
   cancelling,
   onGoToReserve,
@@ -342,6 +349,14 @@ export function StatusTab({
               })}
             </ol>
           </section>
+
+          {/* Warm Cafe Lounge Upsell & Live Drink Order Status */}
+          <LoungeCafeSection
+            activeBooking={activeBooking}
+            availableMenuItems={availableCafeItems}
+            bookingCafeOrders={bookingCafeOrders}
+            customerId={customerId}
+          />
 
           {/* Guest Booking Cancellation (Allowed only >= 2 hours before scheduled slot) */}
           {cancelState && activeBooking.status === 'waiting' && (

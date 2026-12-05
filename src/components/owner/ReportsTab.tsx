@@ -3,6 +3,7 @@ import {
   Banknote,
   Calendar,
   Car,
+  Coffee,
   Footprints,
   Gift,
   History,
@@ -13,13 +14,15 @@ import {
   Wrench,
 } from 'lucide-react';
 import { BilingualLabel } from '../BilingualLabel';
+import { getCafeOrderDateKey } from '../../hooks/useCafe';
 import { getLocalDateKey } from '../../lib/storeInfo';
-import type { Booking, BookingSource } from '../../types';
+import type { Booking, BookingSource, CafeOrder } from '../../types';
 
 type ReportRangeMode = 'today' | 'yesterday' | 'all' | 'custom';
 
 interface ReportsTabProps {
   bookings: Booking[];
+  cafeOrders?: CafeOrder[];
   loading: boolean;
 }
 
@@ -55,7 +58,7 @@ function getBookingDateKey(booking: Booking): string {
   return booking.slot_date || getLocalDateKey(new Date());
 }
 
-export function ReportsTab({ bookings, loading }: ReportsTabProps) {
+export function ReportsTab({ bookings, cafeOrders = [], loading }: ReportsTabProps) {
   const [{ todayKey, yesterdayKey }] = useState(() => {
     const now = new Date();
     const yest = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1);
@@ -76,6 +79,11 @@ export function ReportsTab({ bookings, loading }: ReportsTabProps) {
     return bookings.filter((b) => getBookingDateKey(b) === selectedDateKey);
   }, [bookings, mode, selectedDateKey]);
 
+  const periodCafeOrders = useMemo(() => {
+    if (mode === 'all') return cafeOrders;
+    return cafeOrders.filter((o) => getCafeOrderDateKey(o) === selectedDateKey);
+  }, [cafeOrders, mode, selectedDateKey]);
+
   const stats = useMemo(() => {
     const completed = periodBookings.filter((b) => b.status === 'completed');
     const active = periodBookings.filter(
@@ -89,6 +97,9 @@ export function ReportsTab({ bookings, loading }: ReportsTabProps) {
     const totalRevenue = periodBookings
       .filter(isConfirmedRevenue)
       .reduce((sum, b) => sum + b.total_price, 0);
+
+    const deliveredCafeOrders = periodCafeOrders.filter((o) => o.status === 'delivered');
+    const cafeRevenue = deliveredCafeOrders.reduce((sum, o) => sum + o.totalAmount, 0);
 
     const bySource = {
       online_booking: { cars: 0, revenue: 0 },
@@ -115,11 +126,13 @@ export function ReportsTab({ bookings, loading }: ReportsTabProps) {
       cancelledCount: cancelled.length,
       totalCount: periodBookings.length,
       totalRevenue,
+      cafeRevenue,
+      cafeOrdersCount: deliveredCafeOrders.length,
       bySource,
       freeWashes,
       allTimeCount: bookings.length,
     };
-  }, [periodBookings, bookings.length]);
+  }, [periodBookings, periodCafeOrders, bookings.length]);
 
   return (
     <div className="flex flex-col gap-5">
@@ -186,24 +199,49 @@ export function ReportsTab({ bookings, loading }: ReportsTabProps) {
         </div>
       ) : (
         <>
-          {/* KPI Cards */}
-          <section className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            {/* Total Revenue */}
+          {/* KPI Cards: Car Wash Revenue, Cafe Revenue & All-Time Reservations */}
+          <section className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            {/* Car Wash Revenue */}
             <div className="rounded-2xl p-4 bg-[#10221D] border border-[#10B981]/45 flex items-center justify-between gap-3">
               <div className="flex flex-col gap-1">
                 <BilingualLabel
-                  ar="إجمالي الإيرادات"
-                  en="Total Revenue (Completed)"
+                  ar="إيرادات الغسيل"
+                  en="Car Wash Revenue"
                   size="sm"
                   arClassName="text-[#10B981]"
                 />
-                <span className="ltr-num text-[28px] font-black text-white leading-tight mt-0.5">
+                <span className="ltr-num text-[26px] font-black text-white leading-tight mt-0.5">
                   {stats.totalRevenue.toLocaleString('en-US')}{' '}
-                  <span className="text-[14px] font-bold text-[#10B981]">EGP</span>
+                  <span className="text-[13px] font-bold text-[#10B981]">EGP</span>
                 </span>
               </div>
               <div className="w-11 h-11 rounded-xl bg-[#10B981]/20 border border-[#10B981]/40 text-[#10B981] flex items-center justify-center shrink-0">
                 <Banknote className="w-5 h-5" />
+              </div>
+            </div>
+
+            {/* Cafe Revenue */}
+            <div className="rounded-2xl p-4 bg-[#1F1710] border border-amber-500/45 flex items-center justify-between gap-3">
+              <div className="flex flex-col gap-1">
+                <BilingualLabel
+                  ar="إيرادات الكافيه"
+                  en="Cafe Revenue"
+                  size="sm"
+                  arClassName="text-amber-300"
+                />
+                <span className="ltr-num text-[26px] font-black text-white leading-tight mt-0.5">
+                  {stats.cafeRevenue.toLocaleString('en-US')}{' '}
+                  <span className="text-[13px] font-bold text-amber-300">EGP</span>
+                </span>
+                <span className="text-[11px] font-semibold text-[#94A3B8]">
+                  <span className="ltr-num font-bold text-amber-200">
+                    {stats.cafeOrdersCount}
+                  </span>{' '}
+                  طلبات مكتملة
+                </span>
+              </div>
+              <div className="w-11 h-11 rounded-xl bg-amber-500/20 border border-amber-400/40 text-amber-300 flex items-center justify-center shrink-0">
+                <Coffee className="w-5 h-5" />
               </div>
             </div>
 
@@ -216,7 +254,7 @@ export function ReportsTab({ bookings, loading }: ReportsTabProps) {
                   size="sm"
                   arClassName="text-[#38BDF8]"
                 />
-                <span className="ltr-num text-[28px] font-black text-white leading-tight mt-0.5">
+                <span className="ltr-num text-[26px] font-black text-white leading-tight mt-0.5">
                   {stats.allTimeCount.toLocaleString('en-US')}
                 </span>
               </div>
