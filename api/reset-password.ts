@@ -27,12 +27,26 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
   try {
     const body = typeof req.body === 'string' ? JSON.parse(req.body) : (req.body ?? {});
-    const rawPhone = String(body.phone ?? '');
-    const recoveryPin = String(body.recoveryPin ?? '').trim();
-    const newPassword = String(body.newPassword ?? '');
+    if (typeof body !== 'object' || body === null) {
+      return res.status(400).json({
+        error: 'بيانات غير صالحة',
+        message: 'Invalid request payload.',
+      });
+    }
+
+    const rawPhone = typeof body.phone === 'string' ? body.phone.trim() : '';
+    const recoveryPin = typeof body.recoveryPin === 'string' ? body.recoveryPin.trim() : '';
+    const newPassword = typeof body.newPassword === 'string' ? body.newPassword : '';
+
+    if (rawPhone.length > 30) {
+      return res.status(400).json({
+        error: 'رقم الموبايل غير صحيح',
+        message: 'Invalid phone number.',
+      });
+    }
 
     const localPhone = sanitizeEgyptianPhone(rawPhone);
-    if (localPhone.length < 10) {
+    if (localPhone.length < 10 || localPhone.length > 15) {
       return res.status(400).json({
         error: 'رقم الموبايل غير صحيح',
         message: 'Invalid phone number.',
@@ -46,15 +60,22 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       });
     }
 
-    if (newPassword.length < 6) {
+    if (newPassword.length < 6 || newPassword.length > 128) {
       return res.status(400).json({
-        error: 'كلمة السر لازم تكون 6 حروف أو أرقام على الأقل',
-        message: 'Password must be at least 6 characters.',
+        error: 'كلمة السر لازم تكون بين 6 و 128 حرف أو رقم',
+        message: 'Password must be between 6 and 128 characters.',
       });
     }
 
     const db = getAdminDb();
     const auth = getAdminAuth();
+
+    // Generic invalid credentials error to avoid leaking whether a phone number is registered
+    const genericAuthError = {
+      code: 'INVALID_CREDENTIALS',
+      error: 'رقم الموبايل أو رمز الاسترداد غير صحيح',
+      message: 'Invalid phone number or Recovery PIN.',
+    };
 
     // Look up user in Firestore `users` by document ID `localPhone` first,
     // then fallback to `.where('phone', 'in', [localPhone, '+2' + localPhone])`.
@@ -73,10 +94,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     }
 
     if (!userDocSnap.exists) {
-      return res.status(404).json({
-        error: 'الرقم ده مش مسجل في Carz',
-        message: 'Account not found.',
-      });
+      return res.status(401).json(genericAuthError);
     }
 
     const userRef = userDocSnap.ref;
@@ -104,7 +122,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       });
     }
 
-    // Verify salted SHA-256 hash
+    // Verify salted SHA-256 hash using timing-safe comparison
     const computedHash = computePinHash(localPhone, recoveryPin);
     if (!hashesMatch(storedHash, computedHash)) {
       const currentAttempts = typeof data.pinAttempts === 'number' ? data.pinAttempts : 0;
@@ -117,11 +135,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
       await userRef.update(updates);
 
-      return res.status(401).json({
-        code: 'INVALID_PIN',
-        error: 'رمز الاسترداد غير صحيح',
-        message: 'Incorrect Recovery PIN',
-      });
+      return res.status(401).json(genericAuthError);
     }
 
     // PIN matches: reset lockout fields and update Firebase Auth password
@@ -148,9 +162,10 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         : '';
 
     if (code === 'auth/user-not-found') {
-      return res.status(404).json({
-        error: 'الرقم ده مش مسجل في Carz',
-        message: 'Account not found.',
+      return res.status(401).json({
+        code: 'INVALID_CREDENTIALS',
+        error: 'رقم الموبايل أو رمز الاسترداد غير صحيح',
+        message: 'Invalid phone number or Recovery PIN.',
       });
     }
 

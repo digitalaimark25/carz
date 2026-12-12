@@ -34,83 +34,179 @@ service cloud.firestore {
       return isSignedIn() && userDoc().role == 'sub_owner';
     }
 
-    // Users collection (keyed by sanitized phone number)
+    // Users collection (keyed by sanitized Egyptian phone number)
     match /users/{phoneId} {
-      allow read: if isSignedIn() && (phoneId == phoneFromAuth() || isStaffOrOwner() || isSubOwner());
+      // Users read own doc; staff/owner read all; sub_owner reads own doc + salaried staff (for read-only Payroll)
+      allow read: if isSignedIn() && (
+        phoneId == phoneFromAuth()
+        || isStaffOrOwner()
+        || (isSubOwner() && resource.data.role in ['staff', 'cafe_staff'])
+      );
+
+      // Self-signup can only create a 'customer' doc with 0 stamps/free_washes and no staff/partner fields
       allow create: if isSignedIn() && (
-        (phoneId == phoneFromAuth() && (!('role' in request.resource.data) || request.resource.data.role == 'customer'))
+        (
+          phoneId == phoneFromAuth() &&
+          (!('role' in request.resource.data) || request.resource.data.role == 'customer') &&
+          !('staffSubRole' in request.resource.data) &&
+          !('subOwnerPermissions' in request.resource.data) &&
+          request.resource.data.get('stamps', 0) == 0 &&
+          request.resource.data.get('free_washes', 0) == 0
+        )
         || isOwner()
       );
+
       allow update: if isSignedIn() && (
-        (isOwner() && (resource.data.role != 'owner' || request.resource.data.role == 'owner'))
+        // Owner can manage roles/sub-roles/permissions on non-owner accounts (cannot demote another owner)
+        (
+          isOwner() &&
+          (resource.data.role != 'owner' || request.resource.data.role == 'owner')
+        )
+        // Self-update: strictly block modifying role, staffSubRole, subOwnerPermissions, stamps, or free_washes
         || (
           phoneId == phoneFromAuth() &&
-          request.resource.data.role == resource.data.role &&
-          request.resource.data.get('subOwnerPermissions', null) == resource.data.get('subOwnerPermissions', null)
+          !request.resource.data.diff(resource.data).affectedKeys().hasAny([
+            'role',
+            'staffSubRole',
+            'subOwnerPermissions',
+            'stamps',
+            'free_washes'
+          ])
         )
+        // Wash staff can update loyalty stamps/free_washes during booking completion only (never roles/permissions)
         || (
           isStaffOrOwner() &&
-          request.resource.data.role == resource.data.role &&
-          request.resource.data.get('subOwnerPermissions', null) == resource.data.get('subOwnerPermissions', null)
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+            'stamps',
+            'free_washes'
+          ])
         )
       );
+
+      // Only legacy UID self-migration delete or Owner delete
       allow delete: if isSignedIn() && (phoneId == request.auth.uid || isOwner());
     }
 
-    // Services collection (everyone can read menu, only owner can modify)
+    // Services collection (everyone can read menu; strictly owner can write)
     match /services/{serviceId} {
       allow read: if true;
       allow write: if isOwner();
     }
 
-    // Bookings collection (customers create/read/update own, staff & owner manage all, sub_owner read-only)
+    // Bookings collection (anti-tampering rules for customers; staff/owner manage; sub_owner strictly read-only)
     match /bookings/{bookingId} {
+      // Signed-in users need read for live slot availability & queue status; sub_owner read-only
       allow read: if isSignedIn();
-      allow create: if isSignedIn() && !isSubOwner();
-      allow update: if isSignedIn() && !isSubOwner() && (
-        resource.data.user_id == request.auth.uid || isStaffOrOwner()
+
+      // Staff/owner can create walk-in/service-center bookings; customers can create only their own waiting booking
+      allow create: if isSignedIn() && !isSubOwner() && (
+        isStaffOrOwner()
+        || (
+          request.resource.data.user_id == request.auth.uid &&
+          request.resource.data.status == 'waiting' &&
+          request.resource.data.total_price >= 0 &&
+          !('paymentStatus' in request.resource.data) &&
+          !('assignedStaffId' in request.resource.data) &&
+          !('assignedStaffName' in request.resource.data)
+        )
       );
+
+      allow update: if isSignedIn() && !isSubOwner() && (
+        // Staff & Owner can progress wash status, confirm payment, and assign staff
+        isStaffOrOwner()
+        // Customer Case 1: Cancel own booking while still waiting
+        || (
+          resource.data.user_id == request.auth.uid &&
+          resource.data.status == 'waiting' &&
+          request.resource.data.status == 'cancelled' &&
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'updated_at'])
+        )
+        // Customer Case 2: Submit pickup payment while ready (NEVER allowed to set paymentStatus == 'paid')
+        || (
+          resource.data.user_id == request.auth.uid &&
+          resource.data.status == 'ready' &&
+          request.resource.data.paymentStatus in ['cash_pending', 'pending_verification'] &&
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+            'paymentMethod',
+            'paymentStatus',
+            'paymentScreenshot',
+            'paymentSubmittedAt',
+            'updated_at'
+          ])
+        )
+        // Customer Case 3: Submit rating or dismiss rating modal once after completion
+        || (
+          resource.data.user_id == request.auth.uid &&
+          resource.data.status == 'completed' &&
+          resource.data.get('ratingSubmitted', false) == false &&
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+            'rating',
+            'reviewComment',
+            'ratingSubmitted',
+            'ratingDismissed',
+            'ratedAt',
+            'updated_at'
+          ]) &&
+          (
+            !('rating' in request.resource.data) ||
+            (request.resource.data.rating is number && request.resource.data.rating >= 1 && request.resource.data.rating <= 5)
+          )
+        )
+      );
+
       allow delete: if isOwner();
     }
 
-    // Discounts collection (authenticated users validate active codes, owner manages)
+    // Discounts collection (authenticated users validate active codes, strictly owner writes)
     match /discounts/{discountId} {
       allow read: if isSignedIn();
       allow write: if isOwner();
     }
 
-    // Inventory / Storage Management collection (owner full read/write; sub_owner read-only)
+    // Inventory / Storage Management collection (owner full read/write; sub_owner strictly read-only)
     match /inventory/{itemId} {
       allow read: if isOwner() || isSubOwner();
       allow write: if isOwner();
     }
 
-    // Equipment Maintenance collection (full read/write for authenticated Owner accounts)
+    // Equipment Maintenance collection (strictly owner read/write)
     match /equipment_maintenance/{itemId} {
       allow read, write: if isOwner();
     }
 
-    // Payroll collection (owner full read/write; sub_owner read-only)
+    // Payroll collection (owner full read/write; sub_owner strictly read-only)
     match /payroll/{docId} {
       allow read: if isOwner() || isSubOwner();
       allow write: if isOwner();
     }
 
-    // Mini-Cafe Menu collection (owner full read/write; customers, cafe_staff & sub_owner read)
+    // Mini-Cafe Menu collection (authenticated read; strictly owner writes)
     match /cafe_menu/{itemId} {
       allow read: if isSignedIn();
       allow write: if isOwner();
     }
 
-    // Mini-Cafe Orders collection (owner & cafe_staff full read/write; sub_owner read-only; customers create/read own)
+    // Mini-Cafe Orders collection (owner & cafe_staff manage; sub_owner strictly read-only; customers own app orders)
     match /cafe_orders/{orderId} {
       allow read: if isOwner() || isCafeStaff() || isSubOwner() || (
         isSignedIn() && resource.data.customerId == request.auth.uid
       );
       allow create: if isOwner() || isCafeStaff() || (
-        isSignedIn() && !isSubOwner() && request.resource.data.customerId == request.auth.uid
+        isSignedIn() &&
+        !isSubOwner() &&
+        request.resource.data.customerId == request.auth.uid &&
+        request.resource.data.orderSource == 'app' &&
+        request.resource.data.status == 'pending' &&
+        request.resource.data.totalAmount >= 0 &&
+        !('assignedStaffId' in request.resource.data) &&
+        !('assignedStaffName' in request.resource.data)
       );
       allow update, delete: if isOwner() || isCafeStaff();
+    }
+
+    // Explicit Default Deny for any unmatched collection
+    match /{document=**} {
+      allow read, write: if false;
     }
   }
 }

@@ -175,10 +175,23 @@ export function PickupPaymentCard({
       setScreenshotDataUrl(compressed);
     } catch (err) {
       console.error('[Carz] Screenshot compression failed:', err);
-      setError({
-        ar: 'معرفناش نقرأ الصورة، جرب صورة تانية',
-        en: 'Could not process image — try another screenshot',
-      });
+      const code = err instanceof Error ? err.message : '';
+      if (code === 'INVALID_MIME_TYPE') {
+        setError({
+          ar: 'يرجى رفع صورة بصيغة JPG أو PNG أو WebP فقط',
+          en: 'Please upload a valid JPG, PNG, or WebP image only',
+        });
+      } else if (code === 'IMAGE_TOO_LARGE' || code === 'RAW_FILE_TOO_LARGE') {
+        setError({
+          ar: 'حجم الصورة كبير جداً، يرجى اختيار لقطة شاشة أصغر',
+          en: 'Image is too large — please choose a smaller screenshot',
+        });
+      } else {
+        setError({
+          ar: 'معرفناش نقرأ الصورة، جرب صورة تانية',
+          en: 'Could not process image — try another screenshot',
+        });
+      }
     } finally {
       setCompressing(false);
     }
