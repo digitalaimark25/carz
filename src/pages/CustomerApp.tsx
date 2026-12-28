@@ -24,11 +24,11 @@ import {
   lookupActiveDiscount,
 } from '../hooks/useDiscounts';
 import { useServices } from '../hooks/useServices';
+import { useBlockedDaysMap, useSlotConfig } from '../hooks/useSlotConfig';
 import {
   buildBookingDays,
-  CARZ_HOURLY_SLOTS,
-  CARZ_STORE,
   isBookingImminentOrActive,
+  isSlotBlocked,
   WALK_IN_SLOT,
 } from '../lib/storeInfo';
 import type { BilingualMessage, Discount } from '../types';
@@ -55,6 +55,8 @@ export function CustomerApp() {
   const bookingDays = useMemo(() => buildBookingDays(), []);
   const dateKeys = useMemo(() => bookingDays.map((d) => d.dateKey), [bookingDays]);
   const slotCounts = useSlotAvailability(dateKeys, Boolean(user));
+  const { activeBaysCount, hourlySlots } = useSlotConfig(Boolean(user));
+  const blockedDaysMap = useBlockedDaysMap(dateKeys, Boolean(user));
 
   const [activeTab, setActiveTab] = useState<CustomerTab>('book');
   const [ratingToastVisible, setRatingToastVisible] = useState(false);
@@ -145,23 +147,38 @@ export function CustomerApp() {
 
   const totalPrice = Math.max(0, subtotalPrice - discountAmount);
 
+  const selectedDayBlocked = blockedDaysMap[selectedDate];
+  const isSelectedDayBlocked = Boolean(selectedDayBlocked?.isFullDayBlocked);
+
+  const isSelectedSlotBlocked = useMemo(() => {
+    if (isSelectedDayBlocked) return true;
+    if (selectedSlot === WALK_IN_SLOT.value) return false;
+    return isSlotBlocked(selectedSlot, selectedDayBlocked?.blockedHours);
+  }, [isSelectedDayBlocked, selectedSlot, selectedDayBlocked]);
+
   const isSelectedSlotFull = useMemo(() => {
     if (selectedSlot === WALK_IN_SLOT.value) return false;
+    if (activeBaysCount === 0) return true;
     const booked = slotCounts[makeSlotKey(selectedDate, selectedSlot)] ?? 0;
-    return booked >= CARZ_STORE.maxCarsPerSlot;
-  }, [selectedDate, selectedSlot, slotCounts]);
+    return booked >= activeBaysCount;
+  }, [selectedDate, selectedSlot, slotCounts, activeBaysCount]);
+
+  const isSelectedSlotUnavailable = isSelectedSlotBlocked || isSelectedSlotFull;
 
   const handleSelectDate = (dateKey: string) => {
     setSelectedDate(dateKey);
     setBookingError(null);
     const dayObj = bookingDays.find((d) => d.dateKey === dateKey);
-    if (dayObj?.isToday) {
+    const dayBlocked = blockedDaysMap[dateKey];
+    if (dayObj?.isToday && !dayBlocked?.isFullDayBlocked) {
       setSelectedSlot(WALK_IN_SLOT.value);
-    } else {
-      const firstOpen = CARZ_HOURLY_SLOTS.find(
-        (s) => (slotCounts[makeSlotKey(dateKey, s.value)] ?? 0) < CARZ_STORE.maxCarsPerSlot
-      );
-      setSelectedSlot(firstOpen ? firstOpen.value : CARZ_HOURLY_SLOTS[0].value);
+    } else if (hourlySlots.length > 0) {
+      const firstOpen = hourlySlots.find((s) => {
+        if (isSlotBlocked(s.value, dayBlocked?.blockedHours)) return false;
+        const booked = slotCounts[makeSlotKey(dateKey, s.value)] ?? 0;
+        return activeBaysCount > 0 && booked < activeBaysCount;
+      });
+      setSelectedSlot(firstOpen ? firstOpen.value : hourlySlots[0].value);
     }
   };
 
@@ -205,7 +222,7 @@ export function CustomerApp() {
   };
 
   const handleConfirmBooking = async () => {
-    if (!selectedMain || !user || isSelectedSlotFull) return;
+    if (!selectedMain || !user || isSelectedSlotUnavailable) return;
     setBookingError(null);
     setSubmitting(true);
 
@@ -234,18 +251,34 @@ export function CustomerApp() {
       setActiveTab('status');
     } catch (err) {
       console.error('[Carz] Booking creation failed:', err);
-      const isSlotFull = err instanceof Error && err.message === 'SLOT_FULL';
-      setBookingError(
-        isSlotFull
-          ? {
-              ar: 'المعاد ده اكتمل (4 عربيات)، اختار معاد تاني',
-              en: 'This 1-hour slot is full (4/4 cars) — pick another time',
-            }
-          : {
-              ar: 'معرفناش نأكد الحجز دلوقتي، جرب تاني',
-              en: 'Could not confirm booking — please try again',
-            }
-      );
+      const code = err instanceof Error ? err.message : '';
+      if (code === 'DAY_BLOCKED') {
+        setBookingError({
+          ar: 'الحجز غير متاح في هذا اليوم — اختار يوم تاني',
+          en: 'Bookings are closed on this date — please choose another day',
+        });
+      } else if (code === 'SLOT_BLOCKED') {
+        setBookingError({
+          ar: 'المعاد ده غير متاح حالياً — اختار معاد تاني',
+          en: 'This time slot is unavailable — please pick another hour',
+        });
+      } else if (code === 'SLOT_FULL') {
+        setBookingError({
+          ar:
+            activeBaysCount === 0
+              ? 'الحجز متوقف حالياً، جرب بعد شوية'
+              : `المعاد ده اكتمل (${activeBaysCount}/${activeBaysCount} عربيات)، اختار معاد تاني`,
+          en:
+            activeBaysCount === 0
+              ? 'Online booking is temporarily unavailable'
+              : `This slot is full (${activeBaysCount}/${activeBaysCount} bays) — pick another time`,
+        });
+      } else {
+        setBookingError({
+          ar: 'معرفناش نأكد الحجز دلوقتي، جرب تاني',
+          en: 'Could not confirm booking — please try again',
+        });
+      }
     } finally {
       setSubmitting(false);
     }
@@ -282,7 +315,7 @@ export function CustomerApp() {
         activeTab === 'book' ? (
           <ConfirmBookingBar
             totalPrice={totalPrice}
-            disabled={!selectedMain || isSelectedSlotFull}
+            disabled={!selectedMain || isSelectedSlotUnavailable}
             submitting={submitting}
             onConfirm={handleConfirmBooking}
           />
@@ -312,6 +345,9 @@ export function CustomerApp() {
             setBookingError(null);
           }}
           slotCounts={slotCounts}
+          hourlySlots={hourlySlots}
+          activeBaysCount={activeBaysCount}
+          blockedDaysMap={blockedDaysMap}
           promoInput={promoInput}
           onPromoInputChange={(val) => {
             setPromoInput(val);

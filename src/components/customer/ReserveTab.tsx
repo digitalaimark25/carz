@@ -1,4 +1,5 @@
 import {
+  Ban,
   CalendarDays,
   Check,
   Clock,
@@ -13,12 +14,18 @@ import {
 import { BilingualLabel } from '../BilingualLabel';
 import { makeSlotKey } from '../../hooks/useBookings';
 import {
-  CARZ_HOURLY_SLOTS,
-  CARZ_STORE,
+  getSlotBlockReason,
+  isSlotBlocked,
   WALK_IN_SLOT,
   type BookingDayOption,
+  type TimeSlotOption,
 } from '../../lib/storeInfo';
-import type { BilingualMessage, Discount, WashService } from '../../types';
+import type {
+  BilingualMessage,
+  BlockedDaySlots,
+  Discount,
+  WashService,
+} from '../../types';
 
 interface ReserveTabProps {
   queueCount: number;
@@ -39,6 +46,9 @@ interface ReserveTabProps {
   selectedSlot: string;
   onSelectSlot: (slot: string) => void;
   slotCounts: Record<string, number>;
+  hourlySlots: TimeSlotOption[];
+  activeBaysCount: number;
+  blockedDaysMap: Record<string, BlockedDaySlots>;
   promoInput: string;
   onPromoInputChange: (val: string) => void;
   appliedDiscount: Discount | null;
@@ -69,6 +79,9 @@ export function ReserveTab({
   selectedSlot,
   onSelectSlot,
   slotCounts,
+  hourlySlots,
+  activeBaysCount,
+  blockedDaysMap,
   promoInput,
   onPromoInputChange,
   appliedDiscount,
@@ -80,9 +93,11 @@ export function ReserveTab({
   error,
 }: ReserveTabProps) {
   const activeDay = bookingDays.find((d) => d.dateKey === selectedDate) ?? bookingDays[0];
+  const selectedDayBlocked = blockedDaysMap[selectedDate];
+  const isFullDayBlocked = Boolean(selectedDayBlocked?.isFullDayBlocked);
   const visibleSlots = activeDay?.isToday
-    ? [WALK_IN_SLOT, ...CARZ_HOURLY_SLOTS]
-    : CARZ_HOURLY_SLOTS;
+    ? [WALK_IN_SLOT, ...hourlySlots]
+    : hourlySlots;
 
   return (
     <div className="flex flex-col gap-5">
@@ -263,7 +278,7 @@ export function ReserveTab({
         </div>
       </section>
 
-      {/* Day & 1-Hour Time Slot Picker (Today + 2 Days Upfront, 4 Cars / Hour) */}
+      {/* Day & 1-Hour Time Slot Picker (Today + 2 Days Upfront, Dynamic Bays) */}
       <section className="flex flex-col gap-3">
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2">
@@ -271,7 +286,9 @@ export function ReserveTab({
             <BilingualLabel ar="اختار اليوم والمعاد" en="Pick Day & 1-Hr Slot" size="md" />
           </div>
           <span className="ltr-num text-[11px] font-semibold text-[#38BDF8]">
-            {activeDay?.ar} • {selectedSlot === 'Walk-in Now' ? 'Now' : selectedSlot}
+            {isFullDayBlocked
+              ? `${activeDay?.ar} • مغلق`
+              : `${activeDay?.ar} • ${selectedSlot === 'Walk-in Now' ? 'Now' : selectedSlot}`}
           </span>
         </div>
 
@@ -279,6 +296,7 @@ export function ReserveTab({
         <div className="grid grid-cols-3 gap-2">
           {bookingDays.map((day) => {
             const isSelected = day.dateKey === selectedDate;
+            const isDayClosed = Boolean(blockedDaysMap[day.dateKey]?.isFullDayBlocked);
             return (
               <button
                 key={day.dateKey}
@@ -286,15 +304,23 @@ export function ReserveTab({
                 type="button"
                 onClick={() => onSelectDate(day.dateKey)}
                 aria-pressed={isSelected}
-                className={`rounded-xl py-2.5 px-2 border transition-all flex flex-col items-center justify-center text-center cursor-pointer ${
-                  isSelected
-                    ? 'bg-[#192130] border-[#38BDF8] shadow-[0_0_0_1px_rgba(56,189,248,0.35)]'
-                    : 'bg-[#141923] border-[#263042] hover:border-[#36455E]'
+                className={`relative rounded-xl py-2.5 px-2 border transition-all flex flex-col items-center justify-center text-center cursor-pointer ${
+                  isDayClosed
+                    ? isSelected
+                      ? 'bg-[#251318] border-[#DC2626] shadow-[0_0_0_1px_rgba(220,38,38,0.4)]'
+                      : 'bg-[#191216] border-[#DC2626]/40 hover:border-[#DC2626]/70'
+                    : isSelected
+                      ? 'bg-[#192130] border-[#38BDF8] shadow-[0_0_0_1px_rgba(56,189,248,0.35)]'
+                      : 'bg-[#141923] border-[#263042] hover:border-[#36455E]'
                 }`}
               >
                 <span
                   className={`text-[14px] font-extrabold leading-tight ${
-                    isSelected ? 'text-[#38BDF8]' : 'text-white'
+                    isDayClosed
+                      ? 'text-red-300'
+                      : isSelected
+                        ? 'text-[#38BDF8]'
+                        : 'text-white'
                   }`}
                 >
                   {day.ar}
@@ -302,150 +328,191 @@ export function ReserveTab({
                 <span
                   dir="ltr"
                   className={`text-[10px] font-medium leading-tight mt-0.5 ${
-                    isSelected ? 'text-white/80' : 'text-[#94A3B8]/70'
+                    isDayClosed
+                      ? 'text-red-200/70'
+                      : isSelected
+                        ? 'text-white/80'
+                        : 'text-[#94A3B8]/70'
                   }`}
                 >
                   {day.en}
                 </span>
+                {isDayClosed && (
+                  <span className="mt-1 rounded-full bg-[#DC2626]/25 border border-[#DC2626]/45 px-1.5 py-0.5 text-[9px] font-black text-red-300 leading-none">
+                    مغلق • Closed
+                  </span>
+                )}
               </button>
             );
           })}
         </div>
 
-        {/* Horizontal 1-Hour Time Slots with Live 4-Car Capacity */}
-        <div className="flex items-center gap-2 overflow-x-auto no-scrollbar slot-scroll-strip pb-1 -mx-4 px-4">
-          {visibleSlots.map((slot) => {
-            const isWalkIn = Boolean(slot.isWalkIn);
-            const bookedCount = isWalkIn
-              ? 0
-              : (slotCounts[makeSlotKey(selectedDate, slot.value)] ?? 0);
-            const spotsLeft = Math.max(0, CARZ_STORE.maxCarsPerSlot - bookedCount);
-            const isFull = !isWalkIn && spotsLeft === 0;
-            const isSelected = selectedSlot === slot.value && !isFull;
+        {isFullDayBlocked ? (
+          <div
+            id="day-closed-banner"
+            role="alert"
+            className="rounded-2xl bg-[#221216] border border-[#DC2626]/55 p-4 flex items-center gap-3"
+          >
+            <div className="w-10 h-10 rounded-xl bg-[#DC2626]/20 border border-[#DC2626]/40 text-red-400 flex items-center justify-center shrink-0">
+              <Ban className="w-5 h-5" />
+            </div>
+            <BilingualLabel
+              ar="الحجز غير متاح في هذا اليوم"
+              en="Closed / Fully Unavailable on this date"
+              size="sm"
+              arClassName="text-red-200"
+              enClassName="text-red-200/75"
+            />
+          </div>
+        ) : (
+          <>
+            {/* Horizontal 1-Hour Time Slots with Live Dynamic Bay Capacity */}
+            <div className="flex items-center gap-2 overflow-x-auto no-scrollbar slot-scroll-strip pb-1 -mx-4 px-4">
+              {visibleSlots.map((slot) => {
+                const isWalkIn = Boolean(slot.isWalkIn);
+                const isBlocked =
+                  !isWalkIn && isSlotBlocked(slot.value, selectedDayBlocked?.blockedHours);
+                const blockReason = isBlocked
+                  ? getSlotBlockReason(slot.value, selectedDayBlocked?.reasons)
+                  : '';
+                const bookedCount = isWalkIn
+                  ? 0
+                  : (slotCounts[makeSlotKey(selectedDate, slot.value)] ?? 0);
+                const spotsLeft = Math.max(0, activeBaysCount - bookedCount);
+                const isFull =
+                  !isWalkIn && !isBlocked && (activeBaysCount === 0 || spotsLeft === 0);
+                const isUnavailable = isBlocked || isFull;
+                const isSelected = selectedSlot === slot.value && !isUnavailable;
 
-            return (
-              <button
-                key={slot.value}
-                id={`slot-${slot.value.replace(/\s+/g, '-').toLowerCase()}`}
-                type="button"
-                disabled={isFull}
-                onClick={() => onSelectSlot(slot.value)}
-                aria-pressed={isSelected}
-                className={`shrink-0 rounded-xl px-3.5 py-2.5 border transition-all flex items-center gap-2 ${
-                  isFull
-                    ? 'bg-[#0E121A] border-[#1F293B] text-[#64748B] opacity-55 cursor-not-allowed'
-                    : isSelected
-                      ? isWalkIn
-                        ? 'bg-[#38BDF8] border-[#38BDF8] text-[#0B0E14] shadow-[0_6px_18px_-6px_rgba(56,189,248,0.6)] cursor-pointer'
-                        : 'bg-[#DC2626] border-[#DC2626] text-white shadow-[0_6px_18px_-6px_rgba(220,38,38,0.5)] cursor-pointer'
-                      : isWalkIn
-                        ? 'bg-[#38BDF8]/12 border-[#38BDF8]/50 text-[#38BDF8] hover:border-[#38BDF8] cursor-pointer'
-                        : 'bg-[#141923] border-[#263042] text-white hover:border-[#36455E] cursor-pointer'
-                }`}
-              >
-                {isWalkIn && <Zap className="w-4 h-4 shrink-0 fill-current" />}
-                <span className="inline-flex flex-col items-start text-start">
-                  <span
-                    className={`text-[14px] font-extrabold leading-tight ${
-                      !isWalkIn ? 'ltr-num' : ''
-                    } ${
-                      isFull
-                        ? 'text-[#64748B] line-through'
+                return (
+                  <button
+                    key={slot.value}
+                    id={`slot-${slot.value.replace(/\s+/g, '-').toLowerCase()}`}
+                    type="button"
+                    disabled={isUnavailable}
+                    onClick={() => onSelectSlot(slot.value)}
+                    aria-pressed={isSelected}
+                    className={`shrink-0 rounded-xl px-3.5 py-2.5 border transition-all flex items-center gap-2 ${
+                      isUnavailable
+                        ? 'bg-[#0E121A] border-[#1F293B] text-[#64748B] opacity-60 cursor-not-allowed'
                         : isSelected
                           ? isWalkIn
-                            ? 'text-[#0B0E14]'
-                            : 'text-white'
+                            ? 'bg-[#38BDF8] border-[#38BDF8] text-[#0B0E14] shadow-[0_6px_18px_-6px_rgba(56,189,248,0.6)] cursor-pointer'
+                            : 'bg-[#DC2626] border-[#DC2626] text-white shadow-[0_6px_18px_-6px_rgba(220,38,38,0.5)] cursor-pointer'
                           : isWalkIn
-                            ? 'text-[#38BDF8]'
-                            : 'text-white'
+                            ? 'bg-[#38BDF8]/12 border-[#38BDF8]/50 text-[#38BDF8] hover:border-[#38BDF8] cursor-pointer'
+                            : 'bg-[#141923] border-[#263042] text-white hover:border-[#36455E] cursor-pointer'
                     }`}
                   >
-                    {slot.ar}
-                  </span>
+                    {isWalkIn && <Zap className="w-4 h-4 shrink-0 fill-current" />}
+                    <span className="inline-flex flex-col items-start text-start">
+                      <span
+                        className={`text-[14px] font-extrabold leading-tight ${
+                          !isWalkIn ? 'ltr-num' : ''
+                        } ${
+                          isUnavailable
+                            ? 'text-[#64748B] line-through'
+                            : isSelected
+                              ? isWalkIn
+                                ? 'text-[#0B0E14]'
+                                : 'text-white'
+                              : isWalkIn
+                                ? 'text-[#38BDF8]'
+                                : 'text-white'
+                        }`}
+                      >
+                        {slot.ar}
+                      </span>
 
-                  {isWalkIn ? (
-                    <span
-                      dir="ltr"
-                      className={`text-[10px] font-semibold leading-tight mt-0.5 ${
-                        isSelected ? 'text-[#0B0E14]/75' : 'text-[#38BDF8]/80'
-                      }`}
-                    >
-                      {slot.en}
+                      {isWalkIn ? (
+                        <span
+                          dir="ltr"
+                          className={`text-[10px] font-semibold leading-tight mt-0.5 ${
+                            isSelected ? 'text-[#0B0E14]/75' : 'text-[#38BDF8]/80'
+                          }`}
+                        >
+                          {slot.en}
+                        </span>
+                      ) : isBlocked ? (
+                        <span className="text-[10px] font-bold text-red-400/90 leading-tight mt-0.5 max-w-[110px] truncate">
+                          {blockReason ? `غير متاح • ${blockReason}` : 'غير متاح • Unavailable'}
+                        </span>
+                      ) : isFull ? (
+                        <span className="text-[10px] font-bold text-red-400/90 leading-tight mt-0.5">
+                          ممتلئ • Full
+                        </span>
+                      ) : (
+                        <span
+                          className={`text-[10px] font-bold leading-tight mt-0.5 ${
+                            isSelected
+                              ? 'text-white/90'
+                              : spotsLeft === 1
+                                ? 'text-amber-400'
+                                : 'text-[#38BDF8]'
+                          }`}
+                        >
+                          <span className="ltr-num">
+                            {spotsLeft}/{activeBaysCount}
+                          </span>{' '}
+                          متاح
+                        </span>
+                      )}
                     </span>
-                  ) : isFull ? (
-                    <span className="text-[10px] font-bold text-red-400/90 leading-tight mt-0.5">
-                      ممتلئ • Full
-                    </span>
+                  </button>
+                );
+              })}
+            </div>
+
+            {/* Live In-Progress Queue Pill — ONLY shown when guest selects Walk-in Now */}
+            {selectedSlot === WALK_IN_SLOT.value && (
+              <div
+                id="live-queue-pill"
+                className="rounded-2xl bg-[#38BDF8]/10 border border-[#38BDF8]/40 px-4 py-3 flex items-center gap-3 shadow-[0_6px_22px_-12px_rgba(56,189,248,0.45)]"
+              >
+                <div className="w-9 h-9 rounded-xl bg-[#38BDF8]/15 border border-[#38BDF8]/35 flex items-center justify-center shrink-0">
+                  <span className="relative flex h-2.5 w-2.5">
+                    <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-[#38BDF8] opacity-75" />
+                    <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-[#38BDF8]" />
+                  </span>
+                </div>
+
+                <div className="flex flex-col min-w-0">
+                  {queueCount > 0 ? (
+                    <>
+                      <span className="text-[14px] font-bold text-white leading-snug">
+                        شغالين دلوقتي على{' '}
+                        <span className="ltr-num text-[#38BDF8] font-extrabold">{queueCount}</span>{' '}
+                        {queueCount === 1 ? 'عربية' : 'عربيات'} • حوالي{' '}
+                        <span className="ltr-num text-[#38BDF8] font-extrabold">
+                          {estimatedMins}
+                        </span>{' '}
+                        دقيقة
+                      </span>
+                      <span
+                        dir="ltr"
+                        className="text-[11px] font-medium text-[#94A3B8]/80 leading-tight"
+                      >
+                        In Progress Now: {queueCount} {queueCount === 1 ? 'car' : 'cars'} • ~
+                        {estimatedMins} min
+                      </span>
+                    </>
                   ) : (
-                    <span
-                      className={`text-[10px] font-bold leading-tight mt-0.5 ${
-                        isSelected
-                          ? 'text-white/90'
-                          : spotsLeft === 1
-                            ? 'text-amber-400'
-                            : 'text-[#38BDF8]'
-                      }`}
-                    >
-                      <span className="ltr-num">
-                        {spotsLeft}/{CARZ_STORE.maxCarsPerSlot}
-                      </span>{' '}
-                      متاح
-                    </span>
+                    <>
+                      <span className="text-[14px] font-bold text-white leading-snug">
+                        مفيش عربيات بتتغسل دلوقتي • تقدر تدخل فوراً
+                      </span>
+                      <span
+                        dir="ltr"
+                        className="text-[11px] font-medium text-[#38BDF8]/85 leading-tight"
+                      >
+                        In Progress Now: 0 cars • Enter immediately
+                      </span>
+                    </>
                   )}
-                </span>
-              </button>
-            );
-          })}
-        </div>
-
-        {/* Live In-Progress Queue Pill — ONLY shown when guest selects Walk-in Now */}
-        {selectedSlot === WALK_IN_SLOT.value && (
-          <div
-            id="live-queue-pill"
-            className="rounded-2xl bg-[#38BDF8]/10 border border-[#38BDF8]/40 px-4 py-3 flex items-center gap-3 shadow-[0_6px_22px_-12px_rgba(56,189,248,0.45)]"
-          >
-            <div className="w-9 h-9 rounded-xl bg-[#38BDF8]/15 border border-[#38BDF8]/35 flex items-center justify-center shrink-0">
-              <span className="relative flex h-2.5 w-2.5">
-                <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-[#38BDF8] opacity-75" />
-                <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-[#38BDF8]" />
-              </span>
-            </div>
-
-            <div className="flex flex-col min-w-0">
-              {queueCount > 0 ? (
-                <>
-                  <span className="text-[14px] font-bold text-white leading-snug">
-                    شغالين دلوقتي على{' '}
-                    <span className="ltr-num text-[#38BDF8] font-extrabold">{queueCount}</span>{' '}
-                    {queueCount === 1 ? 'عربية' : 'عربيات'} • حوالي{' '}
-                    <span className="ltr-num text-[#38BDF8] font-extrabold">
-                      {estimatedMins}
-                    </span>{' '}
-                    دقيقة
-                  </span>
-                  <span
-                    dir="ltr"
-                    className="text-[11px] font-medium text-[#94A3B8]/80 leading-tight"
-                  >
-                    In Progress Now: {queueCount} {queueCount === 1 ? 'car' : 'cars'} • ~
-                    {estimatedMins} min
-                  </span>
-                </>
-              ) : (
-                <>
-                  <span className="text-[14px] font-bold text-white leading-snug">
-                    مفيش عربيات بتتغسل دلوقتي • تقدر تدخل فوراً
-                  </span>
-                  <span
-                    dir="ltr"
-                    className="text-[11px] font-medium text-[#38BDF8]/85 leading-tight"
-                  >
-                    In Progress Now: 0 cars • Enter immediately
-                  </span>
-                </>
-              )}
-            </div>
-          </div>
+                </div>
+              </div>
+            )}
+          </>
         )}
       </section>
 

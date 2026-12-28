@@ -106,13 +106,17 @@ export function formatSlotDateBadge(dateKey?: string): string | null {
   return dateKey;
 }
 
-function formatHourFromMinutes(totalMins: number): string {
-  const normalized = totalMins % (24 * 60);
+export function formatHourFromMinutes(totalMins: number): string {
+  const normalized = ((totalMins % (24 * 60)) + 24 * 60) % (24 * 60);
   const hour24 = Math.floor(normalized / 60);
   const minute = normalized % 60;
   const period = hour24 >= 12 ? 'PM' : 'AM';
   const hour12 = hour24 % 12 === 0 ? 12 : hour24 % 12;
   return `${hour12}:${String(minute).padStart(2, '0')} ${period}`;
+}
+
+export function formatHourNumberLabel(hourVal: number): string {
+  return formatHourFromMinutes(Math.round(hourVal * 60));
 }
 
 export const WALK_IN_SLOT: TimeSlotOption = {
@@ -123,8 +127,40 @@ export const WALK_IN_SLOT: TimeSlotOption = {
 };
 
 /**
- * Generates 1-hour time slots covering Carz's daily operating hours:
- * 12:30 PM to 1:30 AM (13 hourly slots, each holding up to 4 cars).
+ * Generates time slots dynamically from owner's slot config (openHour, closeHour, slotDurationMinutes).
+ * Falls back to Carz's default 12:30 PM – 1:30 AM hourly slots.
+ */
+export function buildSlotsFromConfig(
+  openHour = 12.5,
+  closeHour = 25.5,
+  slotDurationMinutes = 60
+): TimeSlotOption[] {
+  const slots: TimeSlotOption[] = [];
+  const duration = Math.max(30, Math.min(180, Math.round(slotDurationMinutes || 60)));
+  const startMin = Math.round(openHour * 60);
+  const endMin = Math.round(closeHour * 60);
+
+  if (endMin <= startMin) {
+    return buildHourlyTimeSlots();
+  }
+
+  for (let current = startMin; current + duration <= endMin; current += duration) {
+    const startLabel = formatHourFromMinutes(current);
+    const endLabel = formatHourFromMinutes(current + duration);
+    slots.push({
+      value: startLabel,
+      ar: startLabel,
+      en: `${startLabel} – ${endLabel}`,
+      rangeLabel: `${startLabel} – ${endLabel}`,
+    });
+  }
+
+  return slots;
+}
+
+/**
+ * Generates 1-hour time slots covering Carz's default daily operating hours:
+ * 12:30 PM to 1:30 AM (13 hourly slots).
  */
 export function buildHourlyTimeSlots(): TimeSlotOption[] {
   const slots: TimeSlotOption[] = [];
@@ -145,6 +181,46 @@ export function buildHourlyTimeSlots(): TimeSlotOption[] {
 }
 
 export const CARZ_HOURLY_SLOTS: TimeSlotOption[] = buildHourlyTimeSlots();
+
+/**
+ * Converts a canonical slot label like "2:30 PM" or "12:30 AM" to 24-hour "HH:MM" (e.g. "14:30", "00:30").
+ * Returns null if already non-matching (e.g. "Walk-in Now").
+ */
+export function slotTimeTo24Hour(slotTime: string): string | null {
+  const match = /^(\d{1,2}):(\d{2})\s*(AM|PM)$/i.exec(slotTime.trim());
+  if (!match) return null;
+  let hour = Number(match[1]);
+  const minute = Number(match[2]);
+  const period = match[3].toUpperCase();
+  if (period === 'PM' && hour !== 12) hour += 12;
+  if (period === 'AM' && hour === 12) hour = 0;
+  return `${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')}`;
+}
+
+/**
+ * Checks whether a slot time string is blocked, matching either exact label (e.g. "12:30 PM")
+ * or 24-hour format (e.g. "14:00").
+ */
+export function isSlotBlocked(slotValue: string, blockedHours: string[] = []): boolean {
+  if (!blockedHours || blockedHours.length === 0) return false;
+  if (blockedHours.includes(slotValue)) return true;
+  const h24 = slotTimeTo24Hour(slotValue);
+  if (h24 && blockedHours.includes(h24)) return true;
+  return false;
+}
+
+/**
+ * Retrieves an optional block reason for a slot time string (checking exact label and 24-hour key).
+ */
+export function getSlotBlockReason(
+  slotValue: string,
+  reasons: Record<string, string> = {}
+): string {
+  if (reasons[slotValue]) return reasons[slotValue];
+  const h24 = slotTimeTo24Hour(slotValue);
+  if (h24 && reasons[h24]) return reasons[h24];
+  return '';
+}
 
 export const CANCEL_WINDOW_MS = 2 * 60 * 60 * 1000; // 2 hours
 

@@ -16,7 +16,8 @@ import {
 } from 'firebase/firestore';
 import { db } from '../lib/firebase';
 import { sanitizePhone } from '../lib/phoneAuth';
-import { CARZ_STORE, getLocalDateKey } from '../lib/storeInfo';
+import { CARZ_STORE, getLocalDateKey, isSlotBlocked } from '../lib/storeInfo';
+import { fetchBlockedDayOnce, fetchSlotConfigOnce } from './useSlotConfig';
 import type {
   Booking,
   BookingAddonSnapshot,
@@ -162,18 +163,41 @@ export async function createBooking(payload: CreateBookingPayload): Promise<stri
   const source: BookingSource =
     payload.source ?? (payload.userId ? 'online_booking' : 'walk_in');
 
-  // Enforce 4-cars-per-hour capacity for scheduled hourly time slots
-  if (payload.slotTime !== 'Walk-in Now') {
-    const existingSnap = await getDocs(
-      query(collection(db, 'bookings'), where('slot_date', '==', slotDate))
-    );
-    const bookedInSlot = existingSnap.docs.filter((d) => {
-      const data = d.data();
-      return data.slot_time === payload.slotTime && data.status !== 'cancelled';
-    }).length;
+  // Enforce live Owner-configured bays capacity & blocked dates/hours
+  if (source === 'online_booking' || payload.slotTime !== 'Walk-in Now') {
+    const [slotConfig, blockedDay] = await Promise.all([
+      fetchSlotConfigOnce(),
+      fetchBlockedDayOnce(slotDate),
+    ]);
 
-    if (bookedInSlot >= CARZ_STORE.maxCarsPerSlot) {
-      throw new Error('SLOT_FULL');
+    if (source === 'online_booking' && blockedDay.isFullDayBlocked) {
+      throw new Error('DAY_BLOCKED');
+    }
+
+    if (payload.slotTime !== 'Walk-in Now') {
+      if (
+        source === 'online_booking' &&
+        isSlotBlocked(payload.slotTime, blockedDay.blockedHours)
+      ) {
+        throw new Error('SLOT_BLOCKED');
+      }
+
+      const activeBaysCount = slotConfig.bays.filter((b) => b.active).length;
+      if (activeBaysCount === 0) {
+        throw new Error('SLOT_FULL');
+      }
+
+      const existingSnap = await getDocs(
+        query(collection(db, 'bookings'), where('slot_date', '==', slotDate))
+      );
+      const bookedInSlot = existingSnap.docs.filter((d) => {
+        const data = d.data();
+        return data.slot_time === payload.slotTime && data.status !== 'cancelled';
+      }).length;
+
+      if (bookedInSlot >= activeBaysCount) {
+        throw new Error('SLOT_FULL');
+      }
     }
   }
 
@@ -468,6 +492,53 @@ export function useSlotAvailability(dateKeys: string[], enabled = true) {
   }, [enabled, dateKeysJoined]);
 
   return slotCounts;
+}
+
+/**
+ * Live Firestore subscription returning non-cancelled booking counts per `slot_time`
+ * for a single `YYYY-MM-DD` date (used by Owner SlotsTab for any chosen date).
+ */
+export function useDateSlotCounts(dateKey: string, enabled = true) {
+  const [state, setState] = useState<{
+    key: string;
+    counts: Record<string, number>;
+  }>({ key: '', counts: {} });
+
+  useEffect(() => {
+    if (!enabled || !dateKey) return;
+
+    const q = query(collection(db, 'bookings'), where('slot_date', '==', dateKey));
+    const unsubscribe = onSnapshot(
+      q,
+      (snapshot) => {
+        const counts: Record<string, number> = {};
+        for (const d of snapshot.docs) {
+          const data = d.data();
+          if (data.status === 'cancelled') continue;
+          const slotTime = String(data.slot_time ?? '');
+          if (!slotTime || slotTime === 'Walk-in Now') continue;
+          counts[slotTime] = (counts[slotTime] ?? 0) + 1;
+        }
+        setState({ key: dateKey, counts });
+      },
+      (err) => {
+        console.warn('[Carz] Date slot counts listener error:', err);
+        setState({ key: dateKey, counts: {} });
+      }
+    );
+
+    return () => unsubscribe();
+  }, [enabled, dateKey]);
+
+  const counts = useMemo(
+    () => (state.key === dateKey ? state.counts : {}),
+    [state, dateKey]
+  );
+
+  return {
+    counts,
+    loading: enabled && Boolean(dateKey) && state.key !== dateKey,
+  };
 }
 
 /**

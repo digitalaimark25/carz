@@ -204,6 +204,18 @@ service cloud.firestore {
       allow update, delete: if isOwner() || isCafeStaff();
     }
 
+    // Slot Configuration (read allowed for booking views; strictly owner writes)
+    match /settings/slot_config {
+      allow read: if true;
+      allow create, update, delete: if isOwner();
+    }
+
+    // Blocked Slots & Full-Day Closures (read allowed for booking views; strictly owner writes)
+    match /blocked_slots/{dateId} {
+      allow read: if true;
+      allow create, update, delete: if isOwner();
+    }
+
     // Explicit Default Deny for any unmatched collection
     match /{document=**} {
       allow read, write: if false;

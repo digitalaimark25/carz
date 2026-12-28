@@ -3,6 +3,7 @@ import {
   AlertTriangle,
   Banknote,
   BarChart3,
+  CalendarClock,
   Car,
   Coffee,
   LogOut,
@@ -22,6 +23,7 @@ import { PaymentVerificationSection } from '../components/owner/PaymentVerificat
 import { PayrollTab } from '../components/owner/PayrollTab';
 import { ReportsTab } from '../components/owner/ReportsTab';
 import { ServicesTab } from '../components/owner/ServicesTab';
+import { SlotsTab } from '../components/owner/SlotsTab';
 import { StorageTab } from '../components/owner/StorageTab';
 import { TeamRolesTab } from '../components/owner/TeamRolesTab';
 import { useAuth } from '../context/useAuth';
@@ -35,11 +37,13 @@ import {
 import { useInventory } from '../hooks/useInventory';
 import { usePayroll } from '../hooks/usePayroll';
 import { useServices } from '../hooks/useServices';
+import { useBlockedDay, useSlotConfig } from '../hooks/useSlotConfig';
 import { useTeamRoles } from '../hooks/useTeamRoles';
 
 type OwnerTab =
   | 'queue'
   | 'reports'
+  | 'slots'
   | 'cafe'
   | 'team'
   | 'storage'
@@ -56,6 +60,7 @@ const OWNER_TABS: Array<{
 }> = [
   { id: 'queue', ar: 'الطابور', en: 'Queue', icon: Car },
   { id: 'reports', ar: 'التقارير', en: 'Reports', icon: BarChart3 },
+  { id: 'slots', ar: 'المواعيد', en: 'Slots', icon: CalendarClock },
   { id: 'cafe', ar: 'الكافيه', en: 'Cafe', icon: Coffee },
   { id: 'team', ar: 'الفريق', en: 'Team', icon: UserCog },
   { id: 'storage', ar: 'المخزون', en: 'Storage', icon: Package },
@@ -125,6 +130,19 @@ export function OwnerDashboard() {
     activeTeamCount,
     loading: teamLoading,
   } = useTeamRoles(true);
+
+  const {
+    config: slotConfig,
+    activeBaysCount,
+    hourlySlots,
+    loading: slotConfigLoading,
+  } = useSlotConfig(true);
+  const { blockedDay: todayBlockedDay } = useBlockedDay(todayKey, true);
+
+  const todayBlockedAlert =
+    todayBlockedDay.isFullDayBlocked ||
+    todayBlockedDay.blockedHours.length > 0 ||
+    activeBaysCount === 0;
 
   const pendingPaymentsCount = bookings.filter(
     (b) => b.paymentStatus === 'pending_verification'
@@ -281,6 +299,15 @@ export function OwnerDashboard() {
             </>
           )}
 
+          {activeTab === 'slots' && (
+            <SlotsTab
+              config={slotConfig}
+              activeBaysCount={activeBaysCount}
+              hourlySlots={hourlySlots}
+              loading={slotConfigLoading}
+            />
+          )}
+
           {activeTab === 'cafe' && (
             <CafeMenuTab
               items={cafeMenuItems}
@@ -377,6 +404,9 @@ export function OwnerDashboard() {
                     <span className="ltr-num absolute -top-1.5 -left-2.5 min-w-[16px] h-4 px-1 rounded-full bg-[#DC2626] text-white text-[10px] font-black flex items-center justify-center ring-2 ring-[#141923]">
                       {pendingPaymentsCount}
                     </span>
+                  )}
+                  {tab.id === 'slots' && todayBlockedAlert && (
+                    <span className="absolute -top-0.5 -left-1 w-2.5 h-2.5 rounded-full bg-[#DC2626] ring-2 ring-[#141923]" />
                   )}
                   {tab.id === 'cafe' && cafeActiveCount > 0 && (
                     <span className="ltr-num absolute -top-1.5 -left-2.5 min-w-[16px] h-4 px-1 rounded-full bg-amber-400 text-[#0B0E14] text-[10px] font-black flex items-center justify-center ring-2 ring-[#141923]">

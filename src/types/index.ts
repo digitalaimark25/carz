@@ -221,6 +221,28 @@ export interface CafeOrder {
   updatedAt?: Timestamp | null;
 }
 
+export interface WashBay {
+  id: string;
+  name: string;
+  active: boolean;
+}
+
+export interface SlotConfig {
+  bays: WashBay[];
+  openHour: number; // e.g. 12.5 for 12:30 PM, 10 for 10:00 AM
+  closeHour: number; // e.g. 25.5 for 1:30 AM next day, 22 for 10:00 PM
+  slotDurationMinutes: number; // default 60
+  updatedAt?: Timestamp | null;
+}
+
+export interface BlockedDaySlots {
+  date: string; // YYYY-MM-DD
+  isFullDayBlocked: boolean;
+  blockedHours: string[]; // canonical slot strings (e.g. '12:30 PM' or '14:00')
+  reasons: Record<string, string>;
+  updatedAt?: Timestamp | null;
+}
+
 export interface BilingualMessage {
   ar: string;
   en: string;
