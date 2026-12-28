@@ -36,7 +36,8 @@
     height: 100%;
     width: 100%;
     overflow: hidden;
-    overscroll-behavior: none;
+    overscroll-behavior-y: none;
+    overscroll-behavior-x: none;
     -webkit-tap-highlight-color: transparent;
   }
 
@@ -62,7 +63,8 @@
     overflow-y: auto;
     overflow-x: hidden;
     -webkit-overflow-scrolling: touch;
-    overscroll-behavior-y: contain;
+    overscroll-behavior-y: none;
+    overscroll-behavior-x: none;
   }
 
   /* Enforce western numerals cleanly across metrics, prices, and ticket IDs */

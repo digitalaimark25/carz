@@ -113,8 +113,8 @@ export function OwnerDashboard() {
   const [reminderDismissed, setReminderDismissed] = useState(false);
 
   const scrollRef = useRef<HTMLElement>(null);
-  const pushedHistoryRef = useRef(false);
-  const touchStartRef = useRef<{ x: number; y: number; valid: boolean } | null>(null);
+  const hasPushedHistoryRef = useRef(false);
+  const touchStartRef = useRef<{ x: number; y: number } | null>(null);
 
   const isAr = lang === 'ar';
 
@@ -264,68 +264,125 @@ export function OwnerDashboard() {
     [washStaff, cafeStaff]
   );
 
-  // Navigation with Browser History integration (iOS/Android swipe-back + hardware back)
+  // Safe History Integration (NEVER calls reload() or history.back() from hub)
   const openSection = useCallback((section: Exclude<OwnerSection, 'hub'>) => {
+    touchStartRef.current = null;
     setActiveSection(section);
     try {
-      window.history.pushState({ ownerSection: section }, '');
-      pushedHistoryRef.current = true;
+      if (!hasPushedHistoryRef.current) {
+        window.history.pushState({ ownerSection: section }, '');
+        hasPushedHistoryRef.current = true;
+      } else {
+        window.history.replaceState({ ownerSection: section }, '');
+      }
     } catch {
-      pushedHistoryRef.current = false;
+      hasPushedHistoryRef.current = false;
     }
   }, []);
 
   const goBackToHub = useCallback(() => {
-    if (pushedHistoryRef.current) {
-      window.history.back();
-    } else {
-      setActiveSection('hub');
+    touchStartRef.current = null;
+    setActiveSection('hub');
+    if (hasPushedHistoryRef.current) {
+      hasPushedHistoryRef.current = false;
+      try {
+        window.history.replaceState({ ownerSection: 'hub' }, '');
+      } catch {
+        // ignore history API errors
+      }
     }
   }, []);
 
   useEffect(() => {
     const handlePopState = (event: PopStateEvent) => {
+      touchStartRef.current = null;
       const next = (event.state as { ownerSection?: string } | null)?.ownerSection;
       if (next && VALID_SECTIONS.has(next as OwnerSection) && next !== 'hub') {
         setActiveSection(next as OwnerSection);
-        pushedHistoryRef.current = true;
+        hasPushedHistoryRef.current = true;
       } else {
         setActiveSection('hub');
-        pushedHistoryRef.current = false;
+        hasPushedHistoryRef.current = false;
       }
     };
     window.addEventListener('popstate', handlePopState);
     return () => window.removeEventListener('popstate', handlePopState);
   }, []);
 
-  // Scroll smoothly to top on every section switch
+  // Scroll smoothly to top on every section switch (reset touch ref too)
   useEffect(() => {
+    touchStartRef.current = null;
     scrollRef.current?.scrollTo({ top: 0, behavior: 'smooth' });
-    window.scrollTo({ top: 0, behavior: 'smooth' });
   }, [activeSection]);
 
-  // In-app leading-edge swipe-back fallback (standalone PWA mode)
+  const isInsideHorizontalScroller = (target: EventTarget | null): boolean => {
+    if (!(target instanceof Element)) return false;
+    let node: Element | null = target;
+    while (node && node !== scrollRef.current) {
+      if (
+        node.tagName === 'TABLE' ||
+        node.tagName === 'INPUT' ||
+        node.tagName === 'SELECT' ||
+        node.tagName === 'TEXTAREA' ||
+        node.classList.contains('overflow-x-auto') ||
+        node.classList.contains('slot-scroll-strip')
+      ) {
+        return true;
+      }
+      const style = window.getComputedStyle(node);
+      if (
+        (style.overflowX === 'auto' || style.overflowX === 'scroll') &&
+        node.scrollWidth > node.clientWidth + 1
+      ) {
+        return true;
+      }
+      node = node.parentElement;
+    }
+    return false;
+  };
+
+  // Strict single-edge, single-direction swipe-back (ONLY when activeSection !== 'hub')
   const handleTouchStart = (e: TouchEvent<HTMLElement>) => {
     if (activeSection === 'hub' || e.touches.length !== 1) {
       touchStartRef.current = null;
       return;
     }
+    if (isInsideHorizontalScroller(e.target)) {
+      touchStartRef.current = null;
+      return;
+    }
     const touch = e.touches[0];
+    const startX = touch.clientX;
+    const startY = touch.clientY;
     const isLeadingEdge = isAr
-      ? touch.clientX >= window.innerWidth - 35
-      : touch.clientX <= 35;
-    touchStartRef.current = { x: touch.clientX, y: touch.clientY, valid: isLeadingEdge };
+      ? startX >= window.innerWidth - 28
+      : startX <= 28;
+
+    if (!isLeadingEdge) {
+      touchStartRef.current = null;
+      return;
+    }
+    touchStartRef.current = { x: startX, y: startY };
+  };
+
+  const handleTouchCancel = () => {
+    touchStartRef.current = null;
   };
 
   const handleTouchEnd = (e: TouchEvent<HTMLElement>) => {
     const start = touchStartRef.current;
     touchStartRef.current = null;
-    if (!start || !start.valid || e.changedTouches.length !== 1) return;
+    if (!start || activeSection === 'hub' || e.changedTouches.length !== 1) return;
+
     const touch = e.changedTouches[0];
-    const dx = touch.clientX - start.x;
-    const dy = Math.abs(touch.clientY - start.y);
-    const swipedBack = isAr ? dx < -70 && dy < 50 : dx > 70 && dy < 50;
-    if (swipedBack) {
+    const deltaX = touch.clientX - start.x;
+    const deltaY = touch.clientY - start.y;
+
+    const meetsDirection = isAr ? deltaX <= -80 : deltaX >= 80;
+    const isHorizontallyDominant =
+      Math.abs(deltaY) < 40 && Math.abs(deltaX) > Math.abs(deltaY) * 2;
+
+    if (meetsDirection && isHorizontallyDominant) {
       goBackToHub();
     }
   };
@@ -596,11 +653,12 @@ export function OwnerDashboard() {
         )}
       </header>
 
-      {/* Full-Viewport Scrollable Body (NO Bottom Navigation Bar!) */}
+      {/* Full-Viewport Scrollable Body (NO Bottom Navigation Bar; swipe listeners detached on Hub) */}
       <main
         ref={scrollRef}
-        onTouchStart={handleTouchStart}
-        onTouchEnd={handleTouchEnd}
+        onTouchStart={activeSection !== 'hub' ? handleTouchStart : undefined}
+        onTouchEnd={activeSection !== 'hub' ? handleTouchEnd : undefined}
+        onTouchCancel={activeSection !== 'hub' ? handleTouchCancel : undefined}
         className="flex-1 min-h-0 app-scroll"
       >
         <div className="max-w-5xl w-full mx-auto px-4 pt-4 sm:pt-6 pb-[max(1.75rem,env(safe-area-inset-bottom))] flex flex-col gap-5">
