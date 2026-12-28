@@ -115,6 +115,7 @@ function mapDocToBooking(id: string, data: DocumentData): Booking {
     reviewComment: data.reviewComment ? String(data.reviewComment) : null,
     ratingSubmitted: Boolean(data.ratingSubmitted),
     ratingDismissed: Boolean(data.ratingDismissed),
+    ratingDismissedAt: data.ratingDismissedAt ?? null,
     ratedAt: data.ratedAt ?? null,
     specialRequest: data.specialRequest ? String(data.specialRequest) : null,
     created_at: data.created_at ?? null,
@@ -435,6 +436,7 @@ export async function submitBookingRating(
 export async function dismissBookingRating(bookingId: string): Promise<void> {
   await updateDoc(doc(db, 'bookings', bookingId), {
     ratingDismissed: true,
+    ratingDismissedAt: serverTimestamp(),
     updated_at: serverTimestamp(),
   });
 }

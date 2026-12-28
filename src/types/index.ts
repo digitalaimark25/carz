@@ -113,6 +113,7 @@ export interface Booking {
   reviewComment?: string | null;
   ratingSubmitted?: boolean;
   ratingDismissed?: boolean;
+  ratingDismissedAt?: Timestamp | null;
   ratedAt?: Timestamp | null;
   specialRequest?: string | null;
   created_at?: Timestamp | null;

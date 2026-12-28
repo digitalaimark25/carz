@@ -145,21 +145,23 @@ service cloud.firestore {
             'updated_at'
           ])
         )
-        // Customer Case 3: Submit rating or dismiss rating modal once after completion
+        // Customer Case 3: Submit rating or dismiss rating modal once after completion & payment
         || (
           resource.data.user_id == request.auth.uid &&
-          resource.data.status == 'completed' &&
+          resource.data.status in ['completed', 'picked_up'] &&
+          resource.data.paymentStatus == 'paid' &&
           resource.data.get('ratingSubmitted', false) == false &&
           request.resource.data.diff(resource.data).affectedKeys().hasOnly([
             'rating',
             'reviewComment',
             'ratingSubmitted',
             'ratingDismissed',
+            'ratingDismissedAt',
             'ratedAt',
             'updated_at'
           ]) &&
           (
-            !('rating' in request.resource.data) ||
+            !request.resource.data.diff(resource.data).affectedKeys().hasAny(['rating']) ||
             (request.resource.data.rating is number && request.resource.data.rating >= 1 && request.resource.data.rating <= 5)
           )
         )

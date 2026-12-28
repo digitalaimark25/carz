@@ -137,17 +137,25 @@ export function CustomerApp() {
     });
   };
 
-  const pendingRatingBooking = useMemo(
-    () =>
-      bookings.find(
-        (b) =>
-          (b.status === 'completed' || (b.status as string) === 'picked_up') &&
-          b.paymentStatus === 'paid' &&
-          !b.ratingSubmitted &&
-          !b.ratingDismissed
-      ) ?? null,
-    [bookings]
-  );
+  // Root-level persistent check across all tabs, refreshes, and logins (zero localStorage/sessionStorage)
+  const pendingRatingBooking = useMemo(() => {
+    const eligible = bookings.filter(
+      (b) =>
+        (b.status === 'completed' || (b.status as string) === 'picked_up') &&
+        b.paymentStatus === 'paid' &&
+        b.ratingSubmitted !== true &&
+        b.ratingDismissed !== true
+    );
+    if (eligible.length === 0) return null;
+    eligible.sort((a, b) => {
+      const aTs = a.paymentConfirmedAt ?? a.updated_at ?? a.created_at;
+      const bTs = b.paymentConfirmedAt ?? b.updated_at ?? b.created_at;
+      const aMs = aTs && typeof aTs.toMillis === 'function' ? aTs.toMillis() : 0;
+      const bMs = bTs && typeof bTs.toMillis === 'function' ? bTs.toMillis() : 0;
+      return bMs - aMs;
+    });
+    return eligible[0];
+  }, [bookings]);
 
   useEffect(() => {
     if (!ratingToastVisible) return;
