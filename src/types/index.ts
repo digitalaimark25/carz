@@ -114,6 +114,7 @@ export interface Booking {
   ratingSubmitted?: boolean;
   ratingDismissed?: boolean;
   ratedAt?: Timestamp | null;
+  specialRequest?: string | null;
   created_at?: Timestamp | null;
   updated_at?: Timestamp | null;
 }

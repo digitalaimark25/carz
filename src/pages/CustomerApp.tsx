@@ -2,6 +2,10 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { AlertTriangle, CheckCircle2 } from 'lucide-react';
 import { CustomerShell, type CustomerTab } from '../components/CustomerShell';
+import {
+  BookingConfirmationModal,
+  type ConfirmedBookingSummary,
+} from '../components/customer/BookingConfirmationModal';
 import { CafeCartBar, CustomerCafeTab } from '../components/customer/CustomerCafeTab';
 import { LoyaltyTab } from '../components/customer/LoyaltyTab';
 import { ConfirmBookingBar, ReserveTab } from '../components/customer/ReserveTab';
@@ -95,9 +99,18 @@ export function CustomerApp() {
   const [ratingToastVisible, setRatingToastVisible] = useState(false);
   const [slotPassedToastVisible, setSlotPassedToastVisible] = useState(false);
   const [cafeOrderToastNumber, setCafeOrderToastNumber] = useState<string | null>(null);
+  const [noteSavedToastVisible, setNoteSavedToastVisible] = useState(false);
+  const [confirmedBooking, setConfirmedBooking] =
+    useState<ConfirmedBookingSummary | null>(null);
   const [cafeCartQuantities, setCafeCartQuantities] = useState<Record<string, number>>({});
   const [cafeCheckoutOpen, setCafeCheckoutOpen] = useState(false);
   const hasAutoRouted = useRef(false);
+
+  useEffect(() => {
+    if (!noteSavedToastVisible) return;
+    const timer = window.setTimeout(() => setNoteSavedToastVisible(false), 3500);
+    return () => window.clearTimeout(timer);
+  }, [noteSavedToastVisible]);
 
   const cafeCartSummary = useMemo(() => {
     let count = 0;
@@ -367,7 +380,7 @@ export function CustomerApp() {
     setSubmitting(true);
 
     try {
-      await createBooking({
+      const created = await createBooking({
         userId: user.uid,
         customerName: profile?.full_name || 'عميل كارز',
         customerPhone: profile?.phone || '',
@@ -379,6 +392,15 @@ export function CustomerApp() {
         useFreeWash: effectiveUseFreeWash,
         discountCode: appliedDiscount?.code ?? null,
         discountAmount,
+      });
+
+      setConfirmedBooking({
+        bookingId: created.id,
+        ticketCode: created.ticketCode,
+        slotDate: selectedDate,
+        slotTime: selectedSlot,
+        serviceAr: selectedMain.name_ar,
+        serviceEn: selectedMain.name_en,
       });
 
       setSelectedAddonIds([]);
@@ -555,12 +577,45 @@ export function CustomerApp() {
         />
       )}
 
-      {pendingRatingBooking && (
+      {confirmedBooking && (
+        <BookingConfirmationModal
+          booking={confirmedBooking}
+          onNoteSaved={() => setNoteSavedToastVisible(true)}
+          onClose={() => {
+            setConfirmedBooking(null);
+            setActiveTab('status');
+          }}
+        />
+      )}
+
+      {pendingRatingBooking && !confirmedBooking && (
         <WashRatingModal
           booking={pendingRatingBooking}
           onSubmitted={() => setRatingToastVisible(true)}
         />
       )}
+
+      {noteSavedToastVisible &&
+        createPortal(
+          <div
+            id="special-request-saved-toast"
+            role="status"
+            className="fixed bottom-24 inset-x-4 z-[110] flex justify-center pointer-events-none"
+          >
+            <div className="rounded-2xl bg-[#10221D] border border-[#10B981]/60 px-4 py-3 shadow-2xl flex items-center gap-2.5 text-[#10B981]">
+              <CheckCircle2 className="w-5 h-5 shrink-0" />
+              <div className="flex flex-col text-start">
+                <span className="text-[13px] font-black text-white leading-snug">
+                  تم حفظ ملاحظتك للفريق بنجاح!
+                </span>
+                <span dir="ltr" className="text-[11px] font-medium text-[#10B981] leading-tight">
+                  Your request was saved for the wash team!
+                </span>
+              </div>
+            </div>
+          </div>,
+          document.body
+        )}
 
       {ratingToastVisible &&
         createPortal(

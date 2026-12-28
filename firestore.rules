@@ -152,6 +152,17 @@ service cloud.firestore {
             (request.resource.data.rating is number && request.resource.data.rating >= 1 && request.resource.data.rating <= 5)
           )
         )
+        // Customer Case 4: Save optional specialRequest (string <= 300 chars) while waiting/pending/confirmed
+        || (
+          resource.data.user_id == request.auth.uid &&
+          resource.data.status in ['waiting', 'pending', 'confirmed'] &&
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+            'specialRequest',
+            'updated_at'
+          ]) &&
+          request.resource.data.specialRequest is string &&
+          request.resource.data.specialRequest.size() <= 300
+        )
       );
 
       allow delete: if isOwner();

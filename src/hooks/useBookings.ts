@@ -114,6 +114,7 @@ function mapDocToBooking(id: string, data: DocumentData): Booking {
     ratingSubmitted: Boolean(data.ratingSubmitted),
     ratingDismissed: Boolean(data.ratingDismissed),
     ratedAt: data.ratedAt ?? null,
+    specialRequest: data.specialRequest ? String(data.specialRequest) : null,
     created_at: data.created_at ?? null,
     updated_at: data.updated_at ?? null,
   };
@@ -163,7 +164,9 @@ export interface CreateBookingPayload {
   discountAmount?: number;
 }
 
-export async function createBooking(payload: CreateBookingPayload): Promise<string> {
+export async function createBooking(
+  payload: CreateBookingPayload
+): Promise<{ id: string; ticketCode: string }> {
   const now = new Date();
   const todayCairo = getCairoDateKey(now);
   const slotDate = payload.slotDate || todayCairo;
@@ -238,7 +241,7 @@ export async function createBooking(payload: CreateBookingPayload): Promise<stri
 
   // Note: free_washes deduction or stamp credit happens atomically in
   // completeBookingTransaction when staff marks the booking as 'completed'.
-  await addDoc(collection(db, 'bookings'), {
+  const docRef = await addDoc(collection(db, 'bookings'), {
     ticket_code: ticketCode,
     user_id: payload.userId,
     customer_name: payload.customerName,
@@ -259,7 +262,7 @@ export async function createBooking(payload: CreateBookingPayload): Promise<stri
     updated_at: serverTimestamp(),
   });
 
-  return ticketCode;
+  return { id: docRef.id, ticketCode };
 }
 
 /**
@@ -430,6 +433,17 @@ export async function submitBookingRating(
 export async function dismissBookingRating(bookingId: string): Promise<void> {
   await updateDoc(doc(db, 'bookings', bookingId), {
     ratingDismissed: true,
+    updated_at: serverTimestamp(),
+  });
+}
+
+export async function updateBookingSpecialRequest(
+  bookingId: string,
+  specialRequest: string
+): Promise<void> {
+  const cleaned = specialRequest.trim().slice(0, 300);
+  await updateDoc(doc(db, 'bookings', bookingId), {
+    specialRequest: cleaned,
     updated_at: serverTimestamp(),
   });
 }

@@ -10,6 +10,7 @@ import {
   Footprints,
   Gift,
   Loader2,
+  MessageSquareText,
   Phone,
   Play,
   Plus,
@@ -469,6 +470,25 @@ export function CounterQueueView({
                         </div>
                       )}
                     </div>
+
+                    {/* Optional Customer Special Request Banner */}
+                    {booking.specialRequest && booking.specialRequest.trim().length > 0 && (
+                      <div
+                        data-testid={`customer-request-${booking.id}`}
+                        className="rounded-xl bg-amber-500/12 border border-amber-400/50 px-3.5 py-2.5 flex items-start gap-2.5"
+                      >
+                        <MessageSquareText className="w-4 h-4 text-amber-300 shrink-0 mt-0.5" />
+                        <div className="min-w-0 flex flex-col gap-0.5">
+                          <span className="text-[11px] font-black text-amber-300 leading-tight">
+                            طلب خاص من العميل •{' '}
+                            <span dir="ltr">Customer Request:</span>
+                          </span>
+                          <p className="text-[12.5px] font-bold text-amber-100 leading-relaxed break-words">
+                            {booking.specialRequest}
+                          </p>
+                        </div>
+                      </div>
+                    )}
 
                     {/* Single Primary 1-Tap Progression Button + Waiting-Only Red Cancel Icon */}
                     <div className="flex items-center gap-2 pt-0.5">
