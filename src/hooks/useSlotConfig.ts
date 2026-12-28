@@ -20,8 +20,8 @@ export const DEFAULT_SLOT_BAYS: WashBay[] = [
 
 export const DEFAULT_SLOT_CONFIG: SlotConfig = {
   bays: DEFAULT_SLOT_BAYS,
-  openHour: 12.5, // 12:30 PM
-  closeHour: 25.5, // 1:30 AM next day (produces 13 hourly slots 12:30 PM – 12:30 AM)
+  openHour: 12, // 12:00 PM
+  closeHour: 24, // 12:00 AM (Midnight) — produces 12 hourly slots: 12:00 PM – 11:00 PM
   slotDurationMinutes: 60,
   updatedAt: null,
 };
@@ -58,11 +58,15 @@ function normalizeBays(raw: unknown): WashBay[] {
 export function mapDocToSlotConfig(data?: DocumentData | null): SlotConfig {
   if (!data) return DEFAULT_SLOT_CONFIG;
   const openHour = Number(data.openHour);
-  const closeHour = Number(data.closeHour);
+  const rawCloseHour = Number(data.closeHour);
   const duration = Number(data.slotDurationMinutes);
 
   const safeOpen = Number.isFinite(openHour) ? openHour : DEFAULT_SLOT_CONFIG.openHour;
-  const safeClose = Number.isFinite(closeHour) ? closeHour : DEFAULT_SLOT_CONFIG.closeHour;
+  // Normalize closeHour 0 -> 24 (Midnight) so time comparisons never break
+  const normalizedClose = rawCloseHour === 0 ? 24 : rawCloseHour;
+  const safeClose = Number.isFinite(normalizedClose)
+    ? normalizedClose
+    : DEFAULT_SLOT_CONFIG.closeHour;
   const safeDuration =
     Number.isFinite(duration) && duration >= 30 && duration <= 180
       ? Math.round(duration)
@@ -71,7 +75,8 @@ export function mapDocToSlotConfig(data?: DocumentData | null): SlotConfig {
   return {
     bays: normalizeBays(data.bays),
     openHour: safeOpen,
-    closeHour: safeClose > safeOpen ? safeClose : DEFAULT_SLOT_CONFIG.closeHour,
+    // Allow overnight hours (openHour > closeHour, e.g., 12 -> 2); fall back only when equal
+    closeHour: safeClose !== safeOpen ? safeClose : DEFAULT_SLOT_CONFIG.closeHour,
     slotDurationMinutes: safeDuration,
     updatedAt: data.updatedAt ?? null,
   };

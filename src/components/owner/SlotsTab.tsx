@@ -228,12 +228,13 @@ export function SlotsTab({
 
   const handleSaveHours = async () => {
     setHoursFeedback(null);
-    if (closeHourValue <= openHourValue) {
+    const effectiveClose = closeHourValue === 0 ? 24 : closeHourValue;
+    if (effectiveClose === openHourValue) {
       setHoursFeedback({
         type: 'error',
         msg: {
-          ar: 'ساعة الإغلاق يجب أن تكون بعد ساعة الفتح',
-          en: 'Closing hour must be after opening hour',
+          ar: 'ساعة الإغلاق يجب أن تختلف عن ساعة الفتح',
+          en: 'Closing hour must be different from opening hour',
         },
       });
       return;
@@ -244,7 +245,7 @@ export function SlotsTab({
       await saveSlotConfigHours(
         config,
         openHourValue,
-        closeHourValue,
+        effectiveClose,
         config.slotDurationMinutes || 60
       );
       setOpenHourDraft(null);
@@ -607,7 +608,7 @@ export function SlotsTab({
                 {closeHourChoices.map((h) => (
                   <option key={h} value={h} className="bg-[#0B0E14] text-white">
                     {formatHourNumberLabel(h)}
-                    {h >= 24 ? ' (+1 day)' : ''}
+                    {h === 24 ? ' (Midnight)' : h > 24 ? ' (+1 day)' : ''}
                   </option>
                 ))}
               </select>

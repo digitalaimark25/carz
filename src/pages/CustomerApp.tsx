@@ -34,6 +34,7 @@ import {
   addDaysToDateKey,
   buildBookingDays,
   getCairoDateKey,
+  getWalkInAvailability,
   isBookingImminentOrActive,
   isSlotBlocked,
   isSlotPassedInCairo,
@@ -92,12 +93,19 @@ export function CustomerApp() {
   }, [bookingDays, selectedDate, todayDate]);
 
   const slotCounts = useSlotAvailability(dateKeys, Boolean(user));
-  const { activeBaysCount, hourlySlots } = useSlotConfig(Boolean(user));
+  const { config: slotConfig, activeBaysCount, hourlySlots } = useSlotConfig(Boolean(user));
   const blockedDaysMap = useBlockedDaysMap(dateKeys, Boolean(user));
+
+  const todayBlockedSlots = blockedDaysMap[todayDate];
+  const walkInAvailability = useMemo(
+    () => getWalkInAvailability(slotConfig, todayBlockedSlots, new Date(nowMs)),
+    [slotConfig, todayBlockedSlots, nowMs]
+  );
 
   const [activeTab, setActiveTab] = useState<CustomerTab>('book');
   const [ratingToastVisible, setRatingToastVisible] = useState(false);
   const [slotPassedToastVisible, setSlotPassedToastVisible] = useState(false);
+  const [walkInClosedToastVisible, setWalkInClosedToastVisible] = useState(false);
   const [cafeOrderToastNumber, setCafeOrderToastNumber] = useState<string | null>(null);
   const [noteSavedToastVisible, setNoteSavedToastVisible] = useState(false);
   const [confirmedBooking, setConfirmedBooking] =
@@ -168,6 +176,12 @@ export function CustomerApp() {
     const timer = window.setTimeout(() => setSlotPassedToastVisible(false), 4500);
     return () => window.clearTimeout(timer);
   }, [slotPassedToastVisible]);
+
+  useEffect(() => {
+    if (!walkInClosedToastVisible) return;
+    const timer = window.setTimeout(() => setWalkInClosedToastVisible(false), 5000);
+    return () => window.clearTimeout(timer);
+  }, [walkInClosedToastVisible]);
 
   useEffect(() => {
     if (!cafeOrderToastNumber) return;
@@ -252,34 +266,41 @@ export function CustomerApp() {
   const noRemainingSlotsToday =
     selectedDate === todayDate && upcomingSlotsForSelectedDate.length === 0;
 
+  const isWalkInSelected = selectedSlot === WALK_IN_SLOT.value;
+
   const isSelectedSlotPassed = useMemo(() => {
     if (selectedDate < todayDate) return true;
-    if (selectedSlot === WALK_IN_SLOT.value) {
-      return selectedDate !== todayDate || noRemainingSlotsToday;
+    if (isWalkInSelected) {
+      return selectedDate !== todayDate;
     }
     return isSlotPassedInCairo(selectedDate, selectedSlot, new Date(nowMs));
-  }, [selectedDate, todayDate, selectedSlot, noRemainingSlotsToday, nowMs]);
+  }, [selectedDate, todayDate, isWalkInSelected, selectedSlot, nowMs]);
 
   const isSelectedSlotBlocked = useMemo(() => {
+    if (isWalkInSelected) return !walkInAvailability.available;
     if (isSelectedDayBlocked) return true;
-    if (selectedSlot === WALK_IN_SLOT.value) return false;
     return isSlotBlocked(selectedSlot, selectedDayBlocked?.blockedHours);
-  }, [isSelectedDayBlocked, selectedSlot, selectedDayBlocked]);
+  }, [isWalkInSelected, walkInAvailability.available, isSelectedDayBlocked, selectedSlot, selectedDayBlocked]);
 
   const isSelectedSlotFull = useMemo(() => {
-    if (selectedSlot === WALK_IN_SLOT.value) return false;
+    if (isWalkInSelected) return false;
     if (activeBaysCount === 0) return true;
     const booked = slotCounts[makeSlotKey(selectedDate, selectedSlot)] ?? 0;
     return booked >= activeBaysCount;
-  }, [selectedDate, selectedSlot, slotCounts, activeBaysCount]);
+  }, [isWalkInSelected, selectedDate, selectedSlot, slotCounts, activeBaysCount]);
 
-  const isSelectedSlotUnavailable =
-    noRemainingSlotsToday ||
-    isSelectedSlotPassed ||
-    isSelectedSlotBlocked ||
-    isSelectedSlotFull;
+  const isSelectedSlotUnavailable = isWalkInSelected
+    ? !walkInAvailability.available || selectedDate !== todayDate
+    : noRemainingSlotsToday ||
+      isSelectedSlotPassed ||
+      isSelectedSlotBlocked ||
+      isSelectedSlotFull;
 
-  const pickFirstValidSlotForDate = (dateKey: string, refNow: Date): string => {
+  const pickFirstValidSlotForDate = (
+    dateKey: string,
+    refNow: Date,
+    allowWalkIn = true
+  ): string => {
     const refToday = getCairoDateKey(refNow);
     const dayBlocked = blockedDaysMap[dateKey];
     const candidates =
@@ -287,7 +308,11 @@ export function CustomerApp() {
         ? hourlySlots.filter((s) => !isSlotPassedInCairo(dateKey, s.value, refNow))
         : hourlySlots;
 
-    if (dateKey === refToday && !dayBlocked?.isFullDayBlocked && candidates.length > 0) {
+    if (
+      allowWalkIn &&
+      dateKey === refToday &&
+      getWalkInAvailability(slotConfig, dayBlocked, refNow).available
+    ) {
       return WALK_IN_SLOT.value;
     }
 
@@ -298,6 +323,58 @@ export function CustomerApp() {
     });
     return firstOpen ? firstOpen.value : (candidates[0]?.value ?? '');
   };
+
+  // Automatically switch from Walk-in to Scheduled Booking whenever Walk-in closes or becomes unavailable
+  useEffect(() => {
+    if (selectedSlot !== WALK_IN_SLOT.value || walkInAvailability.available) return;
+
+    let cancelled = false;
+    queueMicrotask(() => {
+      if (cancelled) return;
+      const refNow = new Date(nowMs);
+      const refToday = getCairoDateKey(refNow);
+      const targetDate = selectedDate >= refToday ? selectedDate : refToday;
+      const targetBlocked = blockedDaysMap[targetDate];
+      const candidates =
+        targetDate === refToday
+          ? hourlySlots.filter((s) => !isSlotPassedInCairo(targetDate, s.value, refNow))
+          : hourlySlots;
+
+      if (targetDate === refToday && candidates.length === 0) {
+        const nextDate = addDaysToDateKey(refToday, 1);
+        const nextBlocked = blockedDaysMap[nextDate];
+        const nextFirst = hourlySlots.find((s) => {
+          if (isSlotBlocked(s.value, nextBlocked?.blockedHours)) return false;
+          const booked = slotCounts[makeSlotKey(nextDate, s.value)] ?? 0;
+          return activeBaysCount > 0 && booked < activeBaysCount;
+        });
+        setSelectedDate(nextDate);
+        setSelectedSlot(nextFirst?.value ?? hourlySlots[0]?.value ?? '');
+        return;
+      }
+
+      const firstOpen = candidates.find((s) => {
+        if (isSlotBlocked(s.value, targetBlocked?.blockedHours)) return false;
+        const booked = slotCounts[makeSlotKey(targetDate, s.value)] ?? 0;
+        return activeBaysCount > 0 && booked < activeBaysCount;
+      });
+      setSelectedDate(targetDate);
+      setSelectedSlot(firstOpen?.value ?? candidates[0]?.value ?? '');
+    });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    selectedSlot,
+    walkInAvailability.available,
+    selectedDate,
+    nowMs,
+    blockedDaysMap,
+    hourlySlots,
+    slotCounts,
+    activeBaysCount,
+  ]);
 
   const handleSelectDate = (dateKey: string) => {
     const freshNow = new Date();
@@ -312,7 +389,64 @@ export function CustomerApp() {
     setNowMs(freshNow.getTime());
     setSelectedDate(dateKey);
     setBookingError(null);
-    setSelectedSlot(pickFirstValidSlotForDate(dateKey, freshNow));
+    // Picking a date inside Scheduled Booking stays in Scheduled Booking mode
+    setSelectedSlot(pickFirstValidSlotForDate(dateKey, freshNow, false));
+  };
+
+  const triggerWalkInClosedFeedback = (freshNow: Date) => {
+    setNowMs(freshNow.getTime());
+    setWalkInClosedToastVisible(true);
+    setBookingError({
+      ar: 'المغسلة مغلقة حالياً للـ Walk-in، يرجى حجز موعد قادم.',
+      en: 'Carz is currently closed for walk-ins. Please schedule an upcoming time slot.',
+    });
+    const freshToday = getCairoDateKey(freshNow);
+    const todayCandidates = hourlySlots.filter(
+      (s) => !isSlotPassedInCairo(freshToday, s.value, freshNow)
+    );
+    if (todayCandidates.length === 0) {
+      const nextDate = addDaysToDateKey(freshToday, 1);
+      setSelectedDate(nextDate);
+      setSelectedSlot(pickFirstValidSlotForDate(nextDate, freshNow, false));
+    } else {
+      setSelectedDate(freshToday);
+      setSelectedSlot(pickFirstValidSlotForDate(freshToday, freshNow, false));
+    }
+  };
+
+  const handleSelectBookingMode = (mode: 'walk_in' | 'scheduled') => {
+    const freshNow = new Date();
+    const freshToday = getCairoDateKey(freshNow);
+    setNowMs(freshNow.getTime());
+
+    if (mode === 'walk_in') {
+      const freshAvailability = getWalkInAvailability(
+        slotConfig,
+        blockedDaysMap[freshToday],
+        freshNow
+      );
+      if (!freshAvailability.available) {
+        triggerWalkInClosedFeedback(freshNow);
+        return;
+      }
+      setSelectedDate(freshToday);
+      setSelectedSlot(WALK_IN_SLOT.value);
+      setBookingError(null);
+      return;
+    }
+
+    // Scheduled Booking mode (24/7)
+    setBookingError(null);
+    const targetDate = selectedDate >= freshToday ? selectedDate : freshToday;
+    const nextSlot = pickFirstValidSlotForDate(targetDate, freshNow, false);
+    if (!nextSlot && targetDate === freshToday) {
+      const nextDate = addDaysToDateKey(freshToday, 1);
+      setSelectedDate(nextDate);
+      setSelectedSlot(pickFirstValidSlotForDate(nextDate, freshNow, false));
+    } else {
+      setSelectedDate(targetDate);
+      setSelectedSlot(nextSlot);
+    }
   };
 
   const toggleAddon = (id: string) => {
@@ -361,25 +495,37 @@ export function CustomerApp() {
       ar: 'هذا الميعاد قد فات بالفعل، يرجى اختيار ميعاد آخر.',
       en: 'This time slot has already passed. Please choose an upcoming time.',
     });
-    const nextSlot = pickFirstValidSlotForDate(selectedDate, freshNow);
+    const nextSlot = pickFirstValidSlotForDate(selectedDate, freshNow, false);
     if (nextSlot) setSelectedSlot(nextSlot);
   };
 
   const handleConfirmBooking = async () => {
     if (!selectedMain || !user) return;
 
-    // Submit-time guard: re-verify date + time in Africa/Cairo before writing to Firestore
+    // Submit-time guard: re-verify date + time and Walk-in working hours in Africa/Cairo
     const freshNow = new Date();
     const freshToday = getCairoDateKey(freshNow);
-    const slotHasPassed =
-      selectedDate < freshToday ||
-      !selectedSlot ||
-      (selectedSlot !== WALK_IN_SLOT.value &&
-        isSlotPassedInCairo(selectedDate, selectedSlot, freshNow));
 
-    if (slotHasPassed) {
-      triggerSlotPassedFeedback(freshNow);
-      return;
+    if (selectedSlot === WALK_IN_SLOT.value) {
+      const freshWalkIn = getWalkInAvailability(
+        slotConfig,
+        blockedDaysMap[freshToday],
+        freshNow
+      );
+      if (!freshWalkIn.available || selectedDate !== freshToday) {
+        triggerWalkInClosedFeedback(freshNow);
+        return;
+      }
+    } else {
+      const slotHasPassed =
+        selectedDate < freshToday ||
+        !selectedSlot ||
+        isSlotPassedInCairo(selectedDate, selectedSlot, freshNow);
+
+      if (slotHasPassed) {
+        triggerSlotPassedFeedback(freshNow);
+        return;
+      }
     }
 
     if (isSelectedSlotUnavailable) return;
@@ -411,18 +557,22 @@ export function CustomerApp() {
         serviceEn: selectedMain.name_en,
       });
 
+      const resetNow = new Date();
+      const resetToday = getCairoDateKey(resetNow);
       setSelectedAddonIds([]);
       setUseFreeWash(false);
       setAppliedDiscount(null);
       setPromoInput('');
       setPromoError(null);
-      setSelectedDate(getCairoDateKey(new Date()));
-      setSelectedSlot(WALK_IN_SLOT.value);
+      setSelectedDate(resetToday);
+      setSelectedSlot(pickFirstValidSlotForDate(resetToday, resetNow, true));
       setActiveTab('status');
     } catch (err) {
       console.error('[Carz] Booking creation failed:', err);
       const code = err instanceof Error ? err.message : '';
-      if (code === 'SLOT_PASSED') {
+      if (code === 'WALKIN_CLOSED') {
+        triggerWalkInClosedFeedback(new Date());
+      } else if (code === 'SLOT_PASSED') {
         triggerSlotPassedFeedback(new Date());
       } else if (code === 'DAY_BLOCKED') {
         setBookingError({
@@ -526,6 +676,8 @@ export function CustomerApp() {
             setSelectedSlot(slot);
             setBookingError(null);
           }}
+          walkInAvailability={walkInAvailability}
+          onSelectBookingMode={handleSelectBookingMode}
           slotCounts={slotCounts}
           hourlySlots={hourlySlots}
           activeBaysCount={activeBaysCount}
@@ -682,6 +834,28 @@ export function CustomerApp() {
                 </span>
                 <span dir="ltr" className="text-[11px] font-medium text-red-200/85 leading-tight">
                   This time slot has already passed. Please choose an upcoming time.
+                </span>
+              </div>
+            </div>
+          </div>,
+          document.body
+        )}
+
+      {walkInClosedToastVisible &&
+        createPortal(
+          <div
+            id="walkin-closed-toast"
+            role="alert"
+            className="fixed bottom-24 inset-x-4 z-[110] flex justify-center pointer-events-none"
+          >
+            <div className="rounded-2xl bg-[#241317] border border-amber-500/65 px-4 py-3 shadow-2xl flex items-center gap-2.5 max-w-md">
+              <AlertTriangle className="w-5 h-5 text-amber-400 shrink-0" />
+              <div className="flex flex-col text-start">
+                <span className="text-[13px] font-black text-white leading-snug">
+                  المغسلة مغلقة حالياً للـ Walk-in، يرجى حجز موعد قادم.
+                </span>
+                <span dir="ltr" className="text-[11px] font-medium text-amber-200/85 leading-tight">
+                  Carz is currently closed for walk-ins. Please schedule an upcoming time slot.
                 </span>
               </div>
             </div>

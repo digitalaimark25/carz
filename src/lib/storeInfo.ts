@@ -5,9 +5,9 @@ export const CARZ_STORE = {
   locationShortEn: 'Heliopolis • Merryland',
   addressAr: '34 شارع الحجاز، مصر الجديدة (بجوار الميريلاند)، القاهرة',
   addressEn: '34 El Hegaz St, Heliopolis (near Merryland), Cairo',
-  hoursAr: 'شغالين كل يوم 12:30 PM – 1:30 AM',
-  hoursEn: 'Open Daily 12:30 PM – 1:30 AM',
-  hoursCompact: '12:30 PM – 1:30 AM',
+  hoursAr: 'شغالين كل يوم 12:00 PM – 12:00 AM',
+  hoursEn: 'Open Daily 12:00 PM – 12:00 AM',
+  hoursCompact: '12:00 PM – 12:00 AM',
   phoneDisplay: '010 40015114',
   phoneHref: 'tel:01040015114',
   whatsappHref: 'https://wa.me/201040015114',
@@ -297,19 +297,195 @@ export const WALK_IN_SLOT: TimeSlotOption = {
   isWalkIn: true,
 };
 
+export type WalkInUnavailableReason =
+  | 'open'
+  | 'outside_hours'
+  | 'owner_blocked'
+  | 'no_active_bays';
+
+export interface WalkInAvailability {
+  available: boolean;
+  reason: WalkInUnavailableReason;
+  openLabel: string;
+  closeLabel: string;
+  openLabelAr: string;
+  closeLabelAr: string;
+}
+
+/**
+ * Normalizes a stored closing hour value so `0` (midnight) becomes `24`.
+ */
+export function normalizeCloseHour(closeHour: number): number {
+  return closeHour === 0 ? 24 : closeHour;
+}
+
+/**
+ * Formats an hour number (e.g., 12, 24, 0, 14.5) into natural Egyptian Arabic label.
+ */
+export function formatHourLabelAr(hourVal: number): string {
+  const totalMins = ((Math.round(hourVal * 60) % (24 * 60)) + 24 * 60) % (24 * 60);
+  const hour24 = Math.floor(totalMins / 60);
+  const minute = totalMins % 60;
+  const minPart = minute > 0 ? `:${String(minute).padStart(2, '0')}` : '';
+
+  if (hour24 === 0 && minute === 0) return '12 منتصف الليل';
+  if (hour24 === 12 && minute === 0) return '12 ظهراً';
+  if (hour24 === 0) return `12${minPart} صباحاً`;
+  if (hour24 < 12) return `${hour24}${minPart} صباحاً`;
+  if (hour24 === 12) return `12${minPart} ظهراً`;
+  return `${hour24 - 12}${minPart} مساءً`;
+}
+
+/**
+ * Evaluates whether Customer "Walk-in" booking is available right now in `Africa/Cairo`.
+ * Strictly checks:
+ * 1. Operating hours (`openHour`..`effectiveClose`, normalizing `0` -> `24`, supporting overnight hours).
+ * 2. Owner blocks on `blocked_slots/{todayCairoDate}` (full day OR current `HH:00` hour).
+ * 3. Active wash bays count (`bays.filter(b => b.active).length > 0`).
+ */
+export function getWalkInAvailability(
+  slotConfig?: {
+    openHour?: number;
+    closeHour?: number;
+    bays?: Array<{ active: boolean }>;
+  } | null,
+  todayBlockedSlots?: {
+    date?: string;
+    isFullDayBlocked?: boolean;
+    blockedHours?: string[];
+  } | null,
+  now = new Date()
+): WalkInAvailability {
+  const hourFormatter = new Intl.DateTimeFormat('en-US', {
+    timeZone: CAIRO_TIMEZONE,
+    hour: '2-digit',
+    hour12: false,
+  });
+  const rawHourStr = hourFormatter.format(now);
+  const normalizedHourStr = rawHourStr === '24' ? '00' : rawHourStr;
+  const currentHour = Number(normalizedHourStr);
+  const cairoParts = getCairoNowParts(now);
+  const currentTotalHours = currentHour + cairoParts.minute / 60;
+
+  const openHour =
+    slotConfig && typeof slotConfig.openHour === 'number' && Number.isFinite(slotConfig.openHour)
+      ? slotConfig.openHour
+      : 12;
+  const rawClose =
+    slotConfig && typeof slotConfig.closeHour === 'number' && Number.isFinite(slotConfig.closeHour)
+      ? slotConfig.closeHour
+      : 24;
+  const effectiveClose = normalizeCloseHour(rawClose);
+
+  const openLabel = formatHourNumberLabel(openHour);
+  const closeLabel = formatHourNumberLabel(effectiveClose);
+  const openLabelAr = formatHourLabelAr(openHour);
+  const closeLabelAr = formatHourLabelAr(effectiveClose);
+
+  // 1. Operating Hours Check
+  let withinHours = false;
+  if (openHour < effectiveClose) {
+    withinHours = currentTotalHours >= openHour && currentTotalHours < effectiveClose;
+  } else if (openHour > effectiveClose) {
+    // Overnight hours crossing midnight (e.g., 12 -> 2)
+    withinHours = currentTotalHours >= openHour || currentTotalHours < effectiveClose;
+  }
+
+  if (!withinHours) {
+    return {
+      available: false,
+      reason: 'outside_hours',
+      openLabel,
+      closeLabel,
+      openLabelAr,
+      closeLabelAr,
+    };
+  }
+
+  // 2. Owner Block Check (only when blocked doc matches today in Cairo or omits date)
+  const blockMatchesToday =
+    todayBlockedSlots &&
+    (!todayBlockedSlots.date || todayBlockedSlots.date === cairoParts.dateKey);
+
+  if (blockMatchesToday) {
+    const currentHourStr = `${String(currentHour).padStart(2, '0')}:00`;
+    const currentHour12 = formatHourNumberLabel(currentHour);
+    const blockedHours = todayBlockedSlots.blockedHours ?? [];
+    if (
+      todayBlockedSlots.isFullDayBlocked === true ||
+      blockedHours.includes(currentHourStr) ||
+      isSlotBlocked(currentHour12, blockedHours)
+    ) {
+      return {
+        available: false,
+        reason: 'owner_blocked',
+        openLabel,
+        closeLabel,
+        openLabelAr,
+        closeLabelAr,
+      };
+    }
+  }
+
+  // 3. Active Bays Check
+  if (Array.isArray(slotConfig?.bays)) {
+    const hasActiveBay = slotConfig.bays.some((b) => b.active === true);
+    if (!hasActiveBay) {
+      return {
+        available: false,
+        reason: 'no_active_bays',
+        openLabel,
+        closeLabel,
+        openLabelAr,
+        closeLabelAr,
+      };
+    }
+  }
+
+  return {
+    available: true,
+    reason: 'open',
+    openLabel,
+    closeLabel,
+    openLabelAr,
+    closeLabelAr,
+  };
+}
+
+export function isWalkInAvailableNow(
+  slotConfig?: {
+    openHour?: number;
+    closeHour?: number;
+    bays?: Array<{ active: boolean }>;
+  } | null,
+  todayBlockedSlots?: {
+    date?: string;
+    isFullDayBlocked?: boolean;
+    blockedHours?: string[];
+  } | null,
+  now = new Date()
+): boolean {
+  return getWalkInAvailability(slotConfig, todayBlockedSlots, now).available;
+}
+
 /**
  * Generates time slots dynamically from owner's slot config (openHour, closeHour, slotDurationMinutes).
- * Falls back to Carz's default 12:30 PM – 1:30 AM hourly slots.
+ * Normalizes closeHour `0` -> `24` and supports overnight hours (`openHour > closeHour`).
+ * Default `12` -> `24` produces 12 hourly slots: `12:00 PM` through `11:00 PM` (no `12:00 AM` start slot).
  */
 export function buildSlotsFromConfig(
-  openHour = 12.5,
-  closeHour = 25.5,
+  openHour = 12,
+  closeHour = 24,
   slotDurationMinutes = 60
 ): TimeSlotOption[] {
   const slots: TimeSlotOption[] = [];
   const duration = Math.max(30, Math.min(180, Math.round(slotDurationMinutes || 60)));
+  const normalizedClose = normalizeCloseHour(closeHour);
+  const effectiveClose =
+    normalizedClose < openHour ? normalizedClose + 24 : normalizedClose;
+
   const startMin = Math.round(openHour * 60);
-  const endMin = Math.round(closeHour * 60);
+  const endMin = Math.round(effectiveClose * 60);
 
   if (endMin <= startMin) {
     return buildHourlyTimeSlots();
@@ -331,13 +507,13 @@ export function buildSlotsFromConfig(
 
 /**
  * Generates 1-hour time slots covering Carz's default daily operating hours:
- * 12:30 PM to 1:30 AM (13 hourly slots).
+ * 12:00 PM to 12:00 AM Midnight (12 hourly slots: 12:00 PM – 11:00 PM; no 12:00 AM start slot).
  */
 export function buildHourlyTimeSlots(): TimeSlotOption[] {
   const slots: TimeSlotOption[] = [];
 
-  // 12:30 PM (750 mins) -> 12:30 AM (1470 mins), step 60 mins (1 hour per slot)
-  for (let startMins = 12 * 60 + 30; startMins <= 24 * 60 + 30; startMins += 60) {
+  // 12:00 PM (720 mins) -> 11:00 PM (1380 mins), representing 12:00 PM – 12:00 AM
+  for (let startMins = 12 * 60; startMins + 60 <= 24 * 60; startMins += 60) {
     const startLabel = formatHourFromMinutes(startMins);
     const endLabel = formatHourFromMinutes(startMins + 60);
     slots.push({

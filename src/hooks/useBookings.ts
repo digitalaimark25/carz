@@ -21,6 +21,7 @@ import { sanitizePhone } from '../lib/phoneAuth';
 import {
   CARZ_STORE,
   getCairoDateKey,
+  getWalkInAvailability,
   isSlotBlocked,
   isSlotPassedInCairo,
 } from '../lib/storeInfo';
@@ -193,6 +194,13 @@ export async function createBooking(
       fetchSlotConfigOnce(),
       fetchBlockedDayOnce(slotDate),
     ]);
+
+    if (source === 'online_booking' && payload.slotTime === 'Walk-in Now') {
+      const walkInStatus = getWalkInAvailability(slotConfig, blockedDay, now);
+      if (!walkInStatus.available) {
+        throw new Error('WALKIN_CLOSED');
+      }
+    }
 
     if (source === 'online_booking' && blockedDay.isFullDayBlocked) {
       throw new Error('DAY_BLOCKED');
