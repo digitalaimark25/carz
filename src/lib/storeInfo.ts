@@ -90,6 +90,74 @@ export function addDaysToDateKey(dateKey: string, daysOffset: number): string {
   return `${year}-${month}-${day}`;
 }
 
+function getTimeZoneOffsetMs(utcMs: number, timeZone: string): number {
+  const formatter = new Intl.DateTimeFormat('en-US', {
+    timeZone,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+    hour12: false,
+  });
+  const parts = formatter.formatToParts(new Date(utcMs));
+  const pick = (type: Intl.DateTimeFormatPartTypes) =>
+    Number(parts.find((p) => p.type === type)?.value ?? 0);
+  let hour = pick('hour');
+  if (hour === 24) hour = 0;
+  const wallAsUtc = Date.UTC(
+    pick('year'),
+    pick('month') - 1,
+    pick('day'),
+    hour,
+    pick('minute'),
+    pick('second'),
+    ((utcMs % 1000) + 1000) % 1000
+  );
+  return wallAsUtc - utcMs;
+}
+
+/**
+ * Computes exact UTC epoch ms for 00:00:00.000 (or 23:59:59.999) of `dateKey`
+ * ("YYYY-MM-DD") in the Africa/Cairo timezone, DST-safe.
+ */
+export function getCairoDayBoundaryMs(dateKey: string, endOfDay = false): number {
+  const [y, m, d] = dateKey.split('-').map(Number);
+  const utcGuess = Date.UTC(
+    y,
+    m - 1,
+    d,
+    endOfDay ? 23 : 0,
+    endOfDay ? 59 : 0,
+    endOfDay ? 59 : 0,
+    endOfDay ? 999 : 0
+  );
+  const initialOffset = getTimeZoneOffsetMs(utcGuess, CAIRO_TIMEZONE);
+  const candidate = utcGuess - initialOffset;
+  const refinedOffset = getTimeZoneOffsetMs(candidate, CAIRO_TIMEZONE);
+  return utcGuess - refinedOffset;
+}
+
+/**
+ * Formats a Date as `DD/MM/YYYY — HH:MM AM/PM` in Africa/Cairo local time.
+ */
+export function formatDateTimeCairo(date: Date): string {
+  const datePart = new Intl.DateTimeFormat('en-GB', {
+    timeZone: CAIRO_TIMEZONE,
+    day: '2-digit',
+    month: '2-digit',
+    year: 'numeric',
+  }).format(date);
+  const timePart = new Intl.DateTimeFormat('en-US', {
+    timeZone: CAIRO_TIMEZONE,
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: true,
+  }).format(date);
+  return `${datePart} — ${timePart}`;
+}
+
 export function getLocalDateKey(date: Date): string {
   const year = date.getFullYear();
   const month = String(date.getMonth() + 1).padStart(2, '0');

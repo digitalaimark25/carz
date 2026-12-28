@@ -1,7 +1,6 @@
 import { useMemo, useState } from 'react';
 import {
   Banknote,
-  Calendar,
   Car,
   Coffee,
   FileSpreadsheet,
@@ -13,14 +12,22 @@ import {
   ReceiptText,
   Smartphone,
   Star,
+  Store,
   Wrench,
 } from 'lucide-react';
 import { BilingualLabel } from '../BilingualLabel';
-import { getCafeOrderDateKey } from '../../hooks/useCafe';
-import { getLocalDateKey } from '../../lib/storeInfo';
+import { ReportDateFilter } from '../shared/ReportDateFilter';
+import {
+  resolveReportDateRange,
+  type ReportRangeMode,
+} from '../../lib/reportDateRange';
+import {
+  formatDateTimeCairo,
+  getCairoDateKey,
+  getCairoDayBoundaryMs,
+} from '../../lib/storeInfo';
 import type { Booking, BookingSource, CafeOrder, PaymentMethod } from '../../types';
 
-type ReportRangeMode = 'today' | 'yesterday' | 'this_month' | 'all' | 'custom';
 type DepartmentFilter = 'all' | 'car_wash' | 'cafe';
 
 interface ReportsTabProps {
@@ -69,40 +76,41 @@ const SOURCE_LABELS: Record<
   },
 };
 
-function getBookingDate(booking: Booking): Date {
+function isConfirmedWashBooking(booking: Booking): boolean {
+  return (
+    booking.status !== 'cancelled' &&
+    (booking.status === 'completed' || booking.paymentStatus === 'paid')
+  );
+}
+
+function getBookingRevenueDate(booking: Booking): Date | null {
   const ts = booking.paymentConfirmedAt ?? booking.updated_at ?? booking.created_at;
   if (ts && typeof ts.toDate === 'function') {
     return ts.toDate();
   }
-  return new Date();
-}
-
-function getBookingDateKey(booking: Booking): string {
-  const ts = booking.created_at ?? booking.updated_at;
-  if (ts && typeof ts.toDate === 'function') {
-    return getLocalDateKey(ts.toDate());
+  if (booking.slot_date) {
+    return new Date(getCairoDayBoundaryMs(booking.slot_date, false) + 12 * 3600_000);
   }
-  return booking.slot_date || getLocalDateKey(new Date());
+  return null;
 }
 
-function getCafeOrderDate(order: CafeOrder): Date {
+function getBookingActivityMs(booking: Booking): number | null {
+  const ts = booking.created_at ?? booking.updated_at ?? booking.paymentConfirmedAt;
+  if (ts && typeof ts.toDate === 'function') {
+    return ts.toDate().getTime();
+  }
+  if (booking.slot_date) {
+    return getCairoDayBoundaryMs(booking.slot_date, false) + 12 * 3600_000;
+  }
+  return null;
+}
+
+function getCafeOrderDate(order: CafeOrder): Date | null {
   const ts = order.updatedAt ?? order.createdAt;
   if (ts && typeof ts.toDate === 'function') {
     return ts.toDate();
   }
-  return new Date();
-}
-
-function formatDateTimeExact(date: Date): string {
-  const dd = String(date.getDate()).padStart(2, '0');
-  const mm = String(date.getMonth() + 1).padStart(2, '0');
-  const yyyy = date.getFullYear();
-  const timeStr = date.toLocaleTimeString('en-US', {
-    hour: '2-digit',
-    minute: '2-digit',
-    hour12: true,
-  });
-  return `${dd}/${mm}/${yyyy} — ${timeStr}`;
+  return null;
 }
 
 function formatPaymentMethod(
@@ -116,69 +124,49 @@ function formatPaymentMethod(
 }
 
 export function ReportsTab({ bookings, cafeOrders = [], loading }: ReportsTabProps) {
-  const [{ todayKey, yesterdayKey, thisMonthPrefix }] = useState(() => {
-    const now = new Date();
-    const yest = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1);
-    const today = getLocalDateKey(now);
-    return {
-      todayKey: today,
-      yesterdayKey: getLocalDateKey(yest),
-      thisMonthPrefix: today.slice(0, 7), // YYYY-MM
-    };
-  });
-
+  const [todayKey] = useState(() => getCairoDateKey(new Date()));
   const [mode, setMode] = useState<ReportRangeMode>('today');
-  const [customDate, setCustomDate] = useState<string>(todayKey);
+  const [customStart, setCustomStart] = useState<string>(todayKey);
+  const [customEnd, setCustomEnd] = useState<string>(todayKey);
   const [departmentFilter, setDepartmentFilter] = useState<DepartmentFilter>('all');
 
-  const selectedDateKey =
-    mode === 'today' ? todayKey : mode === 'yesterday' ? yesterdayKey : customDate;
-
-  const reportPeriodLabel = useMemo(() => {
-    if (mode === 'today') return `تقرير اليوم (${todayKey}) • Today`;
-    if (mode === 'yesterday') return `تقرير أمس (${yesterdayKey}) • Yesterday`;
-    if (mode === 'this_month') return `هذا الشهر (${thisMonthPrefix}) • This Month`;
-    if (mode === 'all') return 'كل الفترات • All Time';
-    return `${customDate}`;
-  }, [mode, todayKey, yesterdayKey, thisMonthPrefix, customDate]);
-
-  const exportFileDateTag = useMemo(() => {
-    if (mode === 'today') return todayKey;
-    if (mode === 'yesterday') return yesterdayKey;
-    if (mode === 'this_month') return thisMonthPrefix;
-    if (mode === 'all') return 'All_Time';
-    return customDate;
-  }, [mode, todayKey, yesterdayKey, thisMonthPrefix, customDate]);
-
-  const matchesPeriod = (dateKey: string) => {
-    if (mode === 'all') return true;
-    if (mode === 'this_month') return dateKey.startsWith(thisMonthPrefix);
-    return dateKey === selectedDateKey;
-  };
-
-  const periodBookings = useMemo(
-    () => bookings.filter((b) => matchesPeriod(getBookingDateKey(b))),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [bookings, mode, selectedDateKey, thisMonthPrefix]
-  );
-
-  const periodCafeOrders = useMemo(
-    () => cafeOrders.filter((o) => matchesPeriod(getCafeOrderDateKey(o))),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [cafeOrders, mode, selectedDateKey, thisMonthPrefix]
+  const range = useMemo(
+    () => resolveReportDateRange(mode, todayKey, customStart, customEnd),
+    [mode, todayKey, customStart, customEnd]
   );
 
   const stats = useMemo(() => {
-    const isConfirmedWash = (b: Booking) =>
-      b.status !== 'cancelled' && (b.status === 'completed' || b.paymentStatus === 'paid');
+    const inRange = (ms: number | null) =>
+      ms !== null && ms >= range.startMs && ms <= range.endMs;
 
-    const paidWashes = periodBookings.filter(isConfirmedWash);
+    const paidWashes = bookings.filter((b) => {
+      if (!isConfirmedWashBooking(b)) return false;
+      const d = getBookingRevenueDate(b);
+      return d !== null && inRange(d.getTime());
+    });
     const washRevenue = paidWashes.reduce((sum, b) => sum + b.total_price, 0);
 
-    const paidCafeOrders = periodCafeOrders.filter((o) => o.status === 'delivered');
+    const paidCafeOrders = cafeOrders.filter((o) => {
+      if (o.status !== 'delivered') return false;
+      const d = getCafeOrderDate(o);
+      return d !== null && inRange(d.getTime());
+    });
     const cafeRevenue = paidCafeOrders.reduce((sum, o) => sum + o.totalAmount, 0);
 
+    const cafeBySource = {
+      app: { orders: 0, revenue: 0 },
+      pos: { orders: 0, revenue: 0 },
+    };
+    for (const o of paidCafeOrders) {
+      const bucket = o.orderSource === 'app' ? cafeBySource.app : cafeBySource.pos;
+      bucket.orders += 1;
+      bucket.revenue += o.totalAmount;
+    }
+
     const combinedRevenue = washRevenue + cafeRevenue;
+    const totalTxCount = paidWashes.length + paidCafeOrders.length;
+    const avgTicketEgp =
+      totalTxCount > 0 ? Math.round((combinedRevenue / totalTxCount) * 10) / 10 : 0;
 
     const bySource = {
       online_booking: { cars: 0, revenue: 0 },
@@ -186,18 +174,18 @@ export function ReportsTab({ bookings, cafeOrders = [], loading }: ReportsTabPro
       service_center: { cars: 0, revenue: 0 },
     };
 
-    for (const b of periodBookings) {
+    let freeWashes = 0;
+    for (const b of bookings) {
       if (b.status === 'cancelled') continue;
+      if (!inRange(getBookingActivityMs(b))) continue;
       const src: BookingSource = b.source ?? (b.user_id ? 'online_booking' : 'walk_in');
       bySource[src].cars += 1;
-      if (isConfirmedWash(b)) {
-        bySource[src].revenue += b.total_price;
-      }
+      if (b.used_free_wash) freeWashes += 1;
     }
-
-    const freeWashes = periodBookings.filter(
-      (b) => b.used_free_wash && b.status !== 'cancelled'
-    ).length;
+    for (const b of paidWashes) {
+      const src: BookingSource = b.source ?? (b.user_id ? 'online_booking' : 'walk_in');
+      bySource[src].revenue += b.total_price;
+    }
 
     return {
       paidWashes,
@@ -205,15 +193,18 @@ export function ReportsTab({ bookings, cafeOrders = [], loading }: ReportsTabPro
       washRevenue,
       cafeRevenue,
       combinedRevenue,
+      totalTxCount,
+      avgTicketEgp,
+      cafeBySource,
       bySource,
       freeWashes,
     };
-  }, [periodBookings, periodCafeOrders]);
+  }, [bookings, cafeOrders, range.startMs, range.endMs]);
 
-  // Unified chronological transaction audit log
+  // Unified chronological transaction audit log (Africa/Cairo timestamps)
   const allTransactions = useMemo<UnifiedTransaction[]>(() => {
     const washRows: UnifiedTransaction[] = stats.paidWashes.map((b) => {
-      const d = getBookingDate(b);
+      const d = getBookingRevenueDate(b) ?? new Date(range.startMs);
       const src: BookingSource = b.source ?? (b.user_id ? 'online_booking' : 'walk_in');
       const srcMeta = SOURCE_LABELS[src];
       const payMeta = formatPaymentMethod(b.paymentMethod, null);
@@ -221,7 +212,7 @@ export function ReportsTab({ bookings, cafeOrders = [], loading }: ReportsTabPro
       return {
         id: `wash-${b.id}`,
         timestampMs: d.getTime(),
-        dateTimeLabel: formatDateTimeExact(d),
+        dateTimeLabel: formatDateTimeCairo(d),
         department: 'car_wash',
         departmentAr: 'مغسلة',
         departmentEn: 'Car Wash',
@@ -236,13 +227,13 @@ export function ReportsTab({ bookings, cafeOrders = [], loading }: ReportsTabPro
     });
 
     const cafeRows: UnifiedTransaction[] = stats.paidCafeOrders.map((o) => {
-      const d = getCafeOrderDate(o);
+      const d = getCafeOrderDate(o) ?? new Date(range.startMs);
       const payMeta = formatPaymentMethod(o.paymentMethod, o.paymentOption);
 
       return {
         id: `cafe-${o.id}`,
         timestampMs: d.getTime(),
-        dateTimeLabel: formatDateTimeExact(d),
+        dateTimeLabel: formatDateTimeCairo(d),
         department: 'cafe',
         departmentAr: 'كافيه',
         departmentEn: 'Cafe',
@@ -257,7 +248,7 @@ export function ReportsTab({ bookings, cafeOrders = [], loading }: ReportsTabPro
     });
 
     return [...washRows, ...cafeRows].sort((a, b) => b.timestampMs - a.timestampMs);
-  }, [stats.paidWashes, stats.paidCafeOrders]);
+  }, [stats.paidWashes, stats.paidCafeOrders, range.startMs]);
 
   const filteredTransactions = useMemo(() => {
     if (departmentFilter === 'all') return allTransactions;
@@ -275,7 +266,8 @@ export function ReportsTab({ bookings, cafeOrders = [], loading }: ReportsTabPro
       .filter((b) => b.ratingSubmitted && typeof b.rating === 'number' && b.rating >= 1)
       .map((b) => {
         const ts = b.ratedAt ?? b.updated_at ?? b.created_at;
-        const dateObj = ts && typeof ts.toDate === 'function' ? ts.toDate() : new Date();
+        const dateObj =
+          ts && typeof ts.toDate === 'function' ? ts.toDate() : new Date(range.startMs);
         return {
           id: b.id,
           rating: b.rating as number,
@@ -283,7 +275,7 @@ export function ReportsTab({ bookings, cafeOrders = [], loading }: ReportsTabPro
           customerName: b.customer_name || 'عميل كارز',
           carInfo: b.car_info || '',
           assignedStaffName: b.assignedStaffName?.trim() || '—',
-          dateTimeLabel: formatDateTimeExact(dateObj),
+          dateTimeLabel: formatDateTimeCairo(dateObj),
           timestampMs: dateObj.getTime(),
         };
       })
@@ -299,18 +291,20 @@ export function ReportsTab({ bookings, cafeOrders = [], loading }: ReportsTabPro
       count: rated.length,
       average: avg,
     };
-  }, [bookings]);
+  }, [bookings, range.startMs]);
 
-  // One-Click Excel (.xlsx) Export (lazy-loaded so xlsx never blocks initial page load)
+  // One-Click Excel (.xlsx) Export strictly for the selected range
   const handleExportExcel = async () => {
     const XLSX = await import('xlsx');
     const sheetRows: Array<Array<string | number>> = [
-      ['Carz Car Wash & Cafe — Daily Financial Report / التقرير اليومي'],
-      ['Report Period / الفترة', reportPeriodLabel],
+      ['Carz Car Wash & Cafe — Financial Report / التقرير المالي'],
+      ['Report Range / الفترة', range.headerLabel],
+      ['Timezone / التوقيت', 'Africa/Cairo (00:00:00 – 23:59:59)'],
       ['Total Combined Revenue (EGP) / إجمالي الإيرادات', stats.combinedRevenue],
       ['Car Wash Revenue (EGP) / إيرادات المغسلة', stats.washRevenue],
       ['Cafe Revenue (EGP) / إيرادات الكافيه', stats.cafeRevenue],
-      ['Total Transactions / عدد العمليات', filteredTransactions.length],
+      ['Total Transactions / عدد العمليات', stats.totalTxCount],
+      ['Average Ticket Size (EGP) / متوسط قيمة العملية', stats.avgTicketEgp],
       [],
       [
         'Date & Time / التاريخ والوقت',
@@ -347,12 +341,20 @@ export function ReportsTab({ bookings, cafeOrders = [], loading }: ReportsTabPro
 
     const workbook = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(workbook, worksheet, 'Carz Report');
-    XLSX.writeFile(workbook, `Carz_Daily_Report_${exportFileDateTag}.xlsx`);
+    XLSX.writeFile(workbook, `Carz_Report_${range.fileDateTag}.xlsx`);
   };
 
-  // One-Click PDF Print Export (uses @media print stylesheet for crisp RTL Arabic PDF)
+  // One-Click PDF Print Export (temporarily sets document.title for dynamic PDF filename)
   const handleExportPdf = () => {
+    const prevTitle = document.title;
+    document.title = `Carz_Report_${range.fileDateTag}`;
+    const restore = () => {
+      document.title = prevTitle;
+      window.removeEventListener('afterprint', restore);
+    };
+    window.addEventListener('afterprint', restore);
     window.print();
+    window.setTimeout(restore, 1500);
   };
 
   return (
@@ -363,9 +365,12 @@ export function ReportsTab({ bookings, cafeOrders = [], loading }: ReportsTabPro
           <img src="/logo.png" alt="Carz" className="h-12 w-auto object-contain" />
           <div>
             <h1 className="text-[20px] font-black text-black">
-              كارز لغسيل السيارات والكافيه • Carz Daily Report
+              كارز لغسيل السيارات والكافيه • Carz Financial Report
             </h1>
-            <p className="text-[12px] text-gray-700 font-semibold">{reportPeriodLabel}</p>
+            <p className="text-[12px] text-gray-700 font-semibold">{range.headerLabel}</p>
+            <p className="text-[10px] text-gray-600">
+              File: Carz_Report_{range.fileDateTag}.pdf • Africa/Cairo
+            </p>
           </div>
         </div>
         <div className="text-end text-[11px] text-gray-700">
@@ -378,8 +383,8 @@ export function ReportsTab({ bookings, cafeOrders = [], loading }: ReportsTabPro
       <div className="flex flex-col gap-3 print:hidden">
         <div className="flex items-center justify-between gap-2 flex-wrap">
           <BilingualLabel
-            ar="التقارير اليومية وسجل العمليات"
-            en="Reports & Daily Transaction Log"
+            ar="التقارير المالية وسجل العمليات"
+            en="Financial Reports & Transaction Log"
             size="lg"
           />
 
@@ -406,59 +411,19 @@ export function ReportsTab({ bookings, cafeOrders = [], loading }: ReportsTabPro
           </div>
         </div>
 
-        {/* Date Filter Bar: Today / Yesterday / This Month / All Time + Custom Date Picker */}
-        <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
-          <div className="grid grid-cols-4 gap-1.5 flex-1">
-            {(
-              [
-                { id: 'today', ar: 'اليوم', en: 'Today' },
-                { id: 'yesterday', ar: 'أمس', en: 'Yesterday' },
-                { id: 'this_month', ar: 'الشهر', en: 'Month' },
-                { id: 'all', ar: 'الكل', en: 'All' },
-              ] as const
-            ).map((item) => {
-              const active = mode === item.id;
-              return (
-                <button
-                  key={item.id}
-                  id={`report-range-${item.id}`}
-                  type="button"
-                  onClick={() => setMode(item.id)}
-                  className={`rounded-xl py-2 px-1.5 border flex flex-col items-center justify-center transition-all cursor-pointer ${
-                    active
-                      ? 'bg-[#DC2626] border-[#DC2626] text-white shadow-[0_6px_16px_-6px_rgba(220,38,38,0.55)]'
-                      : 'bg-[#141923] border-[#263042] hover:border-[#36455E]'
-                  }`}
-                >
-                  <BilingualLabel
-                    ar={item.ar}
-                    en={item.en}
-                    size="xs"
-                    align="center"
-                    enClassName={active ? 'text-white/80' : 'text-[#94A3B8]/70'}
-                  />
-                </button>
-              );
-            })}
-          </div>
-
-          <label className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#141923] border border-[#263042] hover:border-[#38BDF8]/50 px-3 py-2 cursor-pointer shrink-0">
-            <Calendar className="w-4 h-4 text-[#38BDF8] shrink-0" />
-            <input
-              id="report-date-picker"
-              type="date"
-              dir="ltr"
-              value={mode === 'all' || mode === 'this_month' ? todayKey : selectedDateKey}
-              onChange={(e) => {
-                if (e.target.value) {
-                  setCustomDate(e.target.value);
-                  setMode('custom');
-                }
-              }}
-              className="bg-transparent text-[13px] font-bold text-white outline-none ltr-num cursor-pointer"
-            />
-          </label>
-        </div>
+        {/* Reusable 5-Mode Date Filter (Today / Yesterday / Week / Month / Custom Range) */}
+        <ReportDateFilter
+          mode={mode}
+          onModeChange={setMode}
+          customStart={customStart}
+          customEnd={customEnd}
+          onCustomRangeApply={(start, end) => {
+            setCustomStart(start);
+            setCustomEnd(end);
+          }}
+          range={range}
+          idPrefix="report"
+        />
       </div>
 
       {loading ? (
@@ -469,7 +434,7 @@ export function ReportsTab({ bookings, cafeOrders = [], loading }: ReportsTabPro
         <>
           {/* Financial Summary Header: Combined Total, Car Wash, Cafe */}
           <section className="grid grid-cols-1 sm:grid-cols-3 gap-3 print:grid-cols-3">
-            {/* Total Combined Revenue */}
+            {/* Total Combined Revenue + Tx Count & Average Ticket */}
             <div className="rounded-2xl p-4 bg-[#10221D] border border-[#10B981]/50 flex items-center justify-between gap-3 print:bg-white print:border-black">
               <div className="flex flex-col gap-1">
                 <BilingualLabel
@@ -487,9 +452,12 @@ export function ReportsTab({ bookings, cafeOrders = [], loading }: ReportsTabPro
                 </span>
                 <span className="text-[11px] font-semibold text-[#94A3B8] print:text-gray-700">
                   <span className="ltr-num font-bold text-white print:text-black">
-                    {allTransactions.length}
+                    {stats.totalTxCount}
                   </span>{' '}
-                  عملية مسجلة
+                  عملية • متوسط{' '}
+                  <span className="ltr-num font-bold text-[#10B981] print:text-black">
+                    {stats.avgTicketEgp.toLocaleString('en-US')} EGP
+                  </span>
                 </span>
               </div>
               <div className="w-11 h-11 rounded-xl bg-[#10B981]/20 border border-[#10B981]/40 text-[#10B981] flex items-center justify-center shrink-0 print:hidden">
@@ -554,50 +522,92 @@ export function ReportsTab({ bookings, cafeOrders = [], loading }: ReportsTabPro
             </div>
           </section>
 
-          {/* Car Wash Source Breakdown (Online / Walk-in / Service Center) */}
-          <section className="carz-card rounded-2xl p-4 flex flex-col gap-3 print:hidden">
-            <div className="flex items-center justify-between gap-2">
-              <BilingualLabel
-                ar="توزيع سيارات المغسلة حسب المصدر"
-                en="Wash Breakdown by Source"
-                size="sm"
-              />
-              {stats.freeWashes > 0 && (
-                <span className="inline-flex items-center gap-1 rounded-lg bg-[#38BDF8]/12 border border-[#38BDF8]/35 px-2 py-1 text-[11px] font-bold text-[#38BDF8]">
-                  <Gift className="w-3 h-3" />
-                  <span className="ltr-num">{stats.freeWashes}</span> مجانية
-                </span>
-              )}
-            </div>
+          {/* Breakdown Row: Car Wash Sources + Cafe Sources */}
+          <div className="grid grid-cols-1 lg:grid-cols-5 gap-3 print:hidden">
+            {/* Car Wash Source Breakdown (Online / Walk-in / Service Center) */}
+            <section className="lg:col-span-3 carz-card rounded-2xl p-4 flex flex-col gap-3">
+              <div className="flex items-center justify-between gap-2">
+                <BilingualLabel
+                  ar="توزيع سيارات المغسلة حسب المصدر"
+                  en="Wash Breakdown by Source"
+                  size="sm"
+                />
+                {stats.freeWashes > 0 && (
+                  <span className="inline-flex items-center gap-1 rounded-lg bg-[#38BDF8]/12 border border-[#38BDF8]/35 px-2 py-1 text-[11px] font-bold text-[#38BDF8]">
+                    <Gift className="w-3 h-3" />
+                    <span className="ltr-num">{stats.freeWashes}</span> مجانية
+                  </span>
+                )}
+              </div>
 
-            <div className="grid grid-cols-3 gap-2.5">
-              {(['online_booking', 'walk_in', 'service_center'] as const).map((src) => {
-                const meta = SOURCE_LABELS[src];
-                const Icon = meta.icon;
-                const bucket = stats.bySource[src];
-                return (
-                  <div
-                    key={src}
-                    className="rounded-xl bg-[#0B0E14] border border-[#263042] p-3 flex flex-col gap-1"
-                  >
-                    <span
-                      className={`self-start inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[10px] font-bold ${meta.badgeClass}`}
+              <div className="grid grid-cols-3 gap-2.5">
+                {(['online_booking', 'walk_in', 'service_center'] as const).map((src) => {
+                  const meta = SOURCE_LABELS[src];
+                  const Icon = meta.icon;
+                  const bucket = stats.bySource[src];
+                  return (
+                    <div
+                      key={src}
+                      className="rounded-xl bg-[#0B0E14] border border-[#263042] p-3 flex flex-col gap-1"
                     >
-                      <Icon className="w-3 h-3" />
-                      {meta.ar}
-                    </span>
-                    <span className="ltr-num text-[18px] font-black text-white mt-0.5">
-                      {bucket.cars}{' '}
-                      <span className="text-[11px] font-semibold text-[#94A3B8]">cars</span>
-                    </span>
-                    <span className="ltr-num text-[12px] font-extrabold text-[#10B981]">
-                      {bucket.revenue.toLocaleString('en-US')} EGP
-                    </span>
-                  </div>
-                );
-              })}
-            </div>
-          </section>
+                      <span
+                        className={`self-start inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[10px] font-bold ${meta.badgeClass}`}
+                      >
+                        <Icon className="w-3 h-3" />
+                        {meta.ar}
+                      </span>
+                      <span className="ltr-num text-[18px] font-black text-white mt-0.5">
+                        {bucket.cars}{' '}
+                        <span className="text-[11px] font-semibold text-[#94A3B8]">cars</span>
+                      </span>
+                      <span className="ltr-num text-[12px] font-extrabold text-[#10B981]">
+                        {bucket.revenue.toLocaleString('en-US')} EGP
+                      </span>
+                    </div>
+                  );
+                })}
+              </div>
+            </section>
+
+            {/* Cafe Revenue Breakdown (App / POS) */}
+            <section className="lg:col-span-2 carz-card rounded-2xl p-4 flex flex-col gap-3">
+              <BilingualLabel
+                ar="توزيع مبيعات الكافيه"
+                en="Cafe Revenue (App / POS)"
+                size="sm"
+                arClassName="text-amber-300"
+              />
+              <div className="grid grid-cols-2 gap-2.5">
+                <div className="rounded-xl bg-[#0B0E14] border border-[#263042] p-3 flex flex-col gap-1">
+                  <span className="self-start inline-flex items-center gap-1 rounded-md border bg-[#38BDF8]/12 border-[#38BDF8]/35 text-[#38BDF8] px-2 py-0.5 text-[10px] font-bold">
+                    <Smartphone className="w-3 h-3" />
+                    تطبيق • App
+                  </span>
+                  <span className="ltr-num text-[18px] font-black text-white mt-0.5">
+                    {stats.cafeBySource.app.orders}{' '}
+                    <span className="text-[11px] font-semibold text-[#94A3B8]">orders</span>
+                  </span>
+                  <span className="ltr-num text-[12px] font-extrabold text-amber-300">
+                    {stats.cafeBySource.app.revenue.toLocaleString('en-US')} EGP
+                  </span>
+                </div>
+
+                <div className="rounded-xl bg-[#0B0E14] border border-[#263042] p-3 flex flex-col gap-1">
+                  <span className="self-start inline-flex items-center gap-1 rounded-md border bg-amber-500/15 border-amber-500/40 text-amber-300 px-2 py-0.5 text-[10px] font-bold">
+                    <Store className="w-3 h-3" />
+                    كاشير • POS
+                  </span>
+                  <span className="ltr-num text-[18px] font-black text-white mt-0.5">
+                    {stats.cafeBySource.pos.orders}{' '}
+                    <span className="text-[11px] font-semibold text-[#94A3B8]">orders</span>
+                  </span>
+                  <span className="ltr-num text-[12px] font-extrabold text-amber-300">
+                    {stats.cafeBySource.pos.revenue.toLocaleString('en-US')} EGP
+                  </span>
+                </div>
+              </div>
+            </section>
+          </div>
 
           {/* Unified Chronological Transaction Audit Log */}
           <section className="carz-card rounded-2xl p-4 sm:p-5 flex flex-col gap-4 print:bg-white print:border-black print:p-0 print:shadow-none">
