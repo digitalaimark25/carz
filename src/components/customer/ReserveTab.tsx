@@ -16,6 +16,7 @@ import { makeSlotKey } from '../../hooks/useBookings';
 import {
   getSlotBlockReason,
   isSlotBlocked,
+  isSlotPassedInCairo,
   WALK_IN_SLOT,
   type BookingDayOption,
   type TimeSlotOption,
@@ -41,6 +42,9 @@ interface ReserveTabProps {
   useFreeWash: boolean;
   onToggleFreeWash: () => void;
   bookingDays: BookingDayOption[];
+  todayDate: string;
+  tomorrowDate: string;
+  nowMs: number;
   selectedDate: string;
   onSelectDate: (dateKey: string) => void;
   selectedSlot: string;
@@ -74,6 +78,9 @@ export function ReserveTab({
   useFreeWash,
   onToggleFreeWash,
   bookingDays,
+  todayDate,
+  tomorrowDate,
+  nowMs,
   selectedDate,
   onSelectDate,
   selectedSlot,
@@ -92,12 +99,22 @@ export function ReserveTab({
   onRemovePromo,
   error,
 }: ReserveTabProps) {
-  const activeDay = bookingDays.find((d) => d.dateKey === selectedDate) ?? bookingDays[0];
+  const activeDay = bookingDays.find((d) => d.dateKey === selectedDate);
+  const isTodaySelected = selectedDate === todayDate;
   const selectedDayBlocked = blockedDaysMap[selectedDate];
   const isFullDayBlocked = Boolean(selectedDayBlocked?.isFullDayBlocked);
-  const visibleSlots = activeDay?.isToday
-    ? [WALK_IN_SLOT, ...hourlySlots]
+
+  // Completely hide already-passed hourly slots when viewing Today in Africa/Cairo
+  const upcomingHourlySlots = isTodaySelected
+    ? hourlySlots.filter((s) => !isSlotPassedInCairo(selectedDate, s.value, new Date(nowMs)))
     : hourlySlots;
+
+  const noRemainingSlotsToday = isTodaySelected && upcomingHourlySlots.length === 0;
+  const visibleSlots = isTodaySelected
+    ? noRemainingSlotsToday
+      ? []
+      : [WALK_IN_SLOT, ...upcomingHourlySlots]
+    : upcomingHourlySlots;
 
   return (
     <div className="flex flex-col gap-5">
@@ -278,7 +295,7 @@ export function ReserveTab({
         </div>
       </section>
 
-      {/* Day & 1-Hour Time Slot Picker (Today + 2 Days Upfront, Dynamic Bays) */}
+      {/* Day & 1-Hour Time Slot Picker (Today + 2 Days Upfront + Custom Future Date) */}
       <section className="flex flex-col gap-3">
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2">
@@ -287,12 +304,14 @@ export function ReserveTab({
           </div>
           <span className="ltr-num text-[11px] font-semibold text-[#38BDF8]">
             {isFullDayBlocked
-              ? `${activeDay?.ar} • مغلق`
-              : `${activeDay?.ar} • ${selectedSlot === 'Walk-in Now' ? 'Now' : selectedSlot}`}
+              ? `${activeDay?.ar ?? selectedDate} • مغلق`
+              : noRemainingSlotsToday
+                ? `${activeDay?.ar ?? selectedDate} • انتهى اليوم`
+                : `${activeDay?.ar ?? selectedDate} • ${selectedSlot === 'Walk-in Now' ? 'Now' : selectedSlot}`}
           </span>
         </div>
 
-        {/* 3-Day Selector: Today, Tomorrow, Day After */}
+        {/* 3-Day Quick Selector: Today, Tomorrow, Day After */}
         <div className="grid grid-cols-3 gap-2">
           {bookingDays.map((day) => {
             const isSelected = day.dateKey === selectedDate;
@@ -347,6 +366,27 @@ export function ReserveTab({
           })}
         </div>
 
+        {/* Native Date Picker strictly blocking past dates in Africa/Cairo */}
+        <label className="flex items-center justify-between gap-3 rounded-xl bg-[#141923] border border-[#263042] px-3 py-2">
+          <span className="text-[12px] font-bold text-[#94A3B8] shrink-0">
+            أو اختر تاريخ • Or pick date
+          </span>
+          <input
+            id="booking-date-picker"
+            type="date"
+            dir="ltr"
+            min={todayDate}
+            value={selectedDate}
+            onChange={(e) => {
+              const nextDate = e.target.value;
+              if (nextDate && nextDate >= todayDate) {
+                onSelectDate(nextDate);
+              }
+            }}
+            className="bg-transparent text-white text-[16px] font-bold ltr-num focus:outline-none cursor-pointer"
+          />
+        </label>
+
         {isFullDayBlocked ? (
           <div
             id="day-closed-banner"
@@ -363,6 +403,30 @@ export function ReserveTab({
               arClassName="text-red-200"
               enClassName="text-red-200/75"
             />
+          </div>
+        ) : noRemainingSlotsToday ? (
+          <div
+            id="no-remaining-slots-today"
+            role="status"
+            className="rounded-2xl bg-[#141C2A] border border-[#38BDF8]/35 p-5 flex flex-col items-center text-center gap-3"
+          >
+            <div className="w-11 h-11 rounded-2xl bg-[#38BDF8]/15 border border-[#38BDF8]/35 text-[#38BDF8] flex items-center justify-center">
+              <Clock className="w-5 h-5" />
+            </div>
+            <BilingualLabel
+              ar="لا توجد مواعيد متبقية متاحة لليوم."
+              en="No remaining slots available for today."
+              size="sm"
+              align="center"
+            />
+            <button
+              id="switch-to-tomorrow-btn"
+              type="button"
+              onClick={() => onSelectDate(tomorrowDate)}
+              className="rounded-xl bg-[#38BDF8] hover:bg-[#0EA5E9] text-[#0B0E14] px-5 py-2.5 text-[13.5px] font-black transition-colors cursor-pointer"
+            >
+              الحجز ليوم غداً • Switch to Tomorrow
+            </button>
           </div>
         ) : (
           <>

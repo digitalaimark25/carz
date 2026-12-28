@@ -32,6 +32,64 @@ export interface TimeSlotOption {
   isWalkIn?: boolean;
 }
 
+export const CAIRO_TIMEZONE = 'Africa/Cairo';
+
+export interface CairoNowParts {
+  dateKey: string; // YYYY-MM-DD
+  hour: number; // 0..23
+  minute: number; // 0..59
+  totalMinutes: number; // 0..1439
+}
+
+/**
+ * Returns the current date & time components in Africa/Cairo timezone
+ * regardless of the user's device timezone.
+ */
+export function getCairoNowParts(now = new Date()): CairoNowParts {
+  const formatter = new Intl.DateTimeFormat('en-CA', {
+    timeZone: CAIRO_TIMEZONE,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+  });
+  const parts = formatter.formatToParts(now);
+  const pick = (type: Intl.DateTimeFormatPartTypes) =>
+    parts.find((p) => p.type === type)?.value ?? '';
+
+  const year = pick('year');
+  const month = pick('month');
+  const day = pick('day');
+  let hour = Number(pick('hour'));
+  if (hour === 24) hour = 0;
+  const minute = Number(pick('minute'));
+
+  return {
+    dateKey: `${year}-${month}-${day}`,
+    hour,
+    minute,
+    totalMinutes: hour * 60 + minute,
+  };
+}
+
+export function getCairoDateKey(now = new Date()): string {
+  return getCairoNowParts(now).dateKey;
+}
+
+/**
+ * Adds `daysOffset` calendar days to a `YYYY-MM-DD` date key safely without timezone drift.
+ */
+export function addDaysToDateKey(dateKey: string, daysOffset: number): string {
+  const [y, m, d] = dateKey.split('-').map(Number);
+  const utc = new Date(Date.UTC(y, m - 1, d + daysOffset));
+  const year = utc.getUTCFullYear();
+  const month = String(utc.getUTCMonth() + 1).padStart(2, '0');
+  const day = String(utc.getUTCDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
+}
+
 export function getLocalDateKey(date: Date): string {
   const year = date.getFullYear();
   const month = String(date.getMonth() + 1).padStart(2, '0');
@@ -47,15 +105,21 @@ export function formatShortDate(date: Date): string {
 }
 
 /**
- * Returns Today + 2 days upfront (3 bookable days total).
+ * Returns Today + 2 days upfront (3 bookable days total) anchored to Africa/Cairo time.
  */
 export function buildBookingDays(baseDate = new Date()): BookingDayOption[] {
+  const todayKey = getCairoDateKey(baseDate);
   const days: BookingDayOption[] = [];
 
   for (let offset = 0; offset <= CARZ_STORE.bookingDaysAhead; offset += 1) {
-    const d = new Date(baseDate.getFullYear(), baseDate.getMonth(), baseDate.getDate() + offset);
-    const dateKey = getLocalDateKey(d);
-    const shortDate = formatShortDate(d);
+    const dateKey = addDaysToDateKey(todayKey, offset);
+    const [y, m, d] = dateKey.split('-').map(Number);
+    const displayDate = new Date(Date.UTC(y, m - 1, d, 12, 0, 0));
+    const shortDate = displayDate.toLocaleDateString('en-US', {
+      month: 'short',
+      day: 'numeric',
+      timeZone: 'UTC',
+    });
 
     if (offset === 0) {
       days.push({
@@ -74,7 +138,10 @@ export function buildBookingDays(baseDate = new Date()): BookingDayOption[] {
         isToday: false,
       });
     } else {
-      const weekdayEn = d.toLocaleDateString('en-US', { weekday: 'short' });
+      const weekdayEn = displayDate.toLocaleDateString('en-US', {
+        weekday: 'short',
+        timeZone: 'UTC',
+      });
       days.push({
         dateKey,
         ar: 'بعد بكرة',
@@ -89,19 +156,55 @@ export function buildBookingDays(baseDate = new Date()): BookingDayOption[] {
 }
 
 /**
+ * Parses a slot time string ("12:30 PM", "2:00 PM", "12:30 AM") into minutes since
+ * the start of the operating day (1440+ for after-midnight AM slots).
+ */
+export function getSlotStartMinutesFromOperatingDay(slotTime: string): number | null {
+  const match = /^(\d{1,2}):(\d{2})\s*(AM|PM)$/i.exec(slotTime.trim());
+  if (!match) return null;
+  let hour = Number(match[1]);
+  const minute = Number(match[2]);
+  const period = match[3].toUpperCase();
+  if (period === 'PM' && hour !== 12) hour += 12;
+  if (period === 'AM' && hour === 12) hour = 0;
+
+  // Late-night AM slots (e.g. 12:00 AM, 12:30 AM, 1:00 AM) belong to end of operating day
+  const isAfterMidnight = period === 'AM' && hour < 6;
+  return (isAfterMidnight ? hour + 24 : hour) * 60 + minute;
+}
+
+/**
+ * Returns true if the given (slotDate, slotTime) is earlier than or equal to
+ * the current time in Africa/Cairo.
+ */
+export function isSlotPassedInCairo(
+  slotDate: string,
+  slotTime: string,
+  now = new Date()
+): boolean {
+  const cairoNow = getCairoNowParts(now);
+
+  if (slotDate < cairoNow.dateKey) return true;
+  if (slotDate > cairoNow.dateKey) return false;
+
+  if (slotTime === 'Walk-in Now') return false;
+
+  const slotMins = getSlotStartMinutesFromOperatingDay(slotTime);
+  if (slotMins === null) return false;
+
+  return slotMins <= cairoNow.totalMinutes;
+}
+
+/**
  * Formats a stored `YYYY-MM-DD` dateKey into a compact bilingual day label for tickets.
  */
 export function formatSlotDateBadge(dateKey?: string): string | null {
   if (!dateKey) return null;
-  const today = new Date();
-  const todayKey = getLocalDateKey(today);
+  const todayKey = getCairoDateKey(new Date());
   if (dateKey === todayKey) return 'النهاردة';
 
-  const tomorrow = new Date(today.getFullYear(), today.getMonth(), today.getDate() + 1);
-  if (dateKey === getLocalDateKey(tomorrow)) return 'بكرة';
-
-  const dayAfter = new Date(today.getFullYear(), today.getMonth(), today.getDate() + 2);
-  if (dateKey === getLocalDateKey(dayAfter)) return 'بعد بكرة';
+  if (dateKey === addDaysToDateKey(todayKey, 1)) return 'بكرة';
+  if (dateKey === addDaysToDateKey(todayKey, 2)) return 'بعد بكرة';
 
   return dateKey;
 }

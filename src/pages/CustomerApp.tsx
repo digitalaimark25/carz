@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { CheckCircle2 } from 'lucide-react';
+import { AlertTriangle, CheckCircle2 } from 'lucide-react';
 import { CustomerShell, type CustomerTab } from '../components/CustomerShell';
 import { LoyaltyTab } from '../components/customer/LoyaltyTab';
 import { ConfirmBookingBar, ReserveTab } from '../components/customer/ReserveTab';
@@ -26,9 +26,12 @@ import {
 import { useServices } from '../hooks/useServices';
 import { useBlockedDaysMap, useSlotConfig } from '../hooks/useSlotConfig';
 import {
+  addDaysToDateKey,
   buildBookingDays,
+  getCairoDateKey,
   isBookingImminentOrActive,
   isSlotBlocked,
+  isSlotPassedInCairo,
   WALK_IN_SLOT,
 } from '../lib/storeInfo';
 import type { BilingualMessage, Discount } from '../types';
@@ -52,14 +55,40 @@ export function CustomerApp() {
     activeBooking?.id
   );
 
-  const bookingDays = useMemo(() => buildBookingDays(), []);
-  const dateKeys = useMemo(() => bookingDays.map((d) => d.dateKey), [bookingDays]);
+  // Live clock tick anchored to Africa/Cairo so passed slots disappear automatically
+  const [nowMs, setNowMs] = useState(() => Date.now());
+  useEffect(() => {
+    const timer = window.setInterval(() => {
+      setNowMs(Date.now());
+    }, 30_000);
+    return () => window.clearInterval(timer);
+  }, []);
+
+  const todayDate = useMemo(() => getCairoDateKey(new Date(nowMs)), [nowMs]);
+  const tomorrowDate = useMemo(() => addDaysToDateKey(todayDate, 1), [todayDate]);
+  const bookingDays = useMemo(() => buildBookingDays(new Date(nowMs)), [nowMs]);
+
+  const [selectedMainId, setSelectedMainId] = useState<string>('');
+  const [selectedAddonIds, setSelectedAddonIds] = useState<string[]>([]);
+  const [selectedDate, setSelectedDate] = useState<string>(() => getCairoDateKey(new Date()));
+  const [selectedSlot, setSelectedSlot] = useState<string>(WALK_IN_SLOT.value);
+  const [useFreeWash, setUseFreeWash] = useState(false);
+
+  const dateKeys = useMemo(() => {
+    const set = new Set(bookingDays.map((d) => d.dateKey));
+    if (selectedDate && selectedDate >= todayDate) {
+      set.add(selectedDate);
+    }
+    return Array.from(set);
+  }, [bookingDays, selectedDate, todayDate]);
+
   const slotCounts = useSlotAvailability(dateKeys, Boolean(user));
   const { activeBaysCount, hourlySlots } = useSlotConfig(Boolean(user));
   const blockedDaysMap = useBlockedDaysMap(dateKeys, Boolean(user));
 
   const [activeTab, setActiveTab] = useState<CustomerTab>('book');
   const [ratingToastVisible, setRatingToastVisible] = useState(false);
+  const [slotPassedToastVisible, setSlotPassedToastVisible] = useState(false);
   const hasAutoRouted = useRef(false);
 
   const pendingRatingBooking = useMemo(
@@ -81,11 +110,17 @@ export function CustomerApp() {
   }, [ratingToastVisible]);
 
   useEffect(() => {
+    if (!slotPassedToastVisible) return;
+    const timer = window.setTimeout(() => setSlotPassedToastVisible(false), 4500);
+    return () => window.clearTimeout(timer);
+  }, [slotPassedToastVisible]);
+
+  useEffect(() => {
     if (!user || bookingsLoading || hasAutoRouted.current) return;
     hasAutoRouted.current = true;
 
-    const nowMs = Date.now();
-    const shouldOpenStatus = bookings.some((b) => isBookingImminentOrActive(b, nowMs));
+    const currentMs = Date.now();
+    const shouldOpenStatus = bookings.some((b) => isBookingImminentOrActive(b, currentMs));
     if (!shouldOpenStatus) return;
 
     let cancelled = false;
@@ -96,12 +131,6 @@ export function CustomerApp() {
       cancelled = true;
     };
   }, [user, bookingsLoading, bookings]);
-
-  const [selectedMainId, setSelectedMainId] = useState<string>('');
-  const [selectedAddonIds, setSelectedAddonIds] = useState<string[]>([]);
-  const [selectedDate, setSelectedDate] = useState<string>(() => bookingDays[0].dateKey);
-  const [selectedSlot, setSelectedSlot] = useState<string>(WALK_IN_SLOT.value);
-  const [useFreeWash, setUseFreeWash] = useState(false);
 
   // Promo code state
   const [promoInput, setPromoInput] = useState('');
@@ -150,6 +179,27 @@ export function CustomerApp() {
   const selectedDayBlocked = blockedDaysMap[selectedDate];
   const isSelectedDayBlocked = Boolean(selectedDayBlocked?.isFullDayBlocked);
 
+  const upcomingSlotsForSelectedDate = useMemo(() => {
+    if (selectedDate < todayDate) return [];
+    if (selectedDate === todayDate) {
+      return hourlySlots.filter(
+        (s) => !isSlotPassedInCairo(selectedDate, s.value, new Date(nowMs))
+      );
+    }
+    return hourlySlots;
+  }, [selectedDate, todayDate, hourlySlots, nowMs]);
+
+  const noRemainingSlotsToday =
+    selectedDate === todayDate && upcomingSlotsForSelectedDate.length === 0;
+
+  const isSelectedSlotPassed = useMemo(() => {
+    if (selectedDate < todayDate) return true;
+    if (selectedSlot === WALK_IN_SLOT.value) {
+      return selectedDate !== todayDate || noRemainingSlotsToday;
+    }
+    return isSlotPassedInCairo(selectedDate, selectedSlot, new Date(nowMs));
+  }, [selectedDate, todayDate, selectedSlot, noRemainingSlotsToday, nowMs]);
+
   const isSelectedSlotBlocked = useMemo(() => {
     if (isSelectedDayBlocked) return true;
     if (selectedSlot === WALK_IN_SLOT.value) return false;
@@ -163,23 +213,46 @@ export function CustomerApp() {
     return booked >= activeBaysCount;
   }, [selectedDate, selectedSlot, slotCounts, activeBaysCount]);
 
-  const isSelectedSlotUnavailable = isSelectedSlotBlocked || isSelectedSlotFull;
+  const isSelectedSlotUnavailable =
+    noRemainingSlotsToday ||
+    isSelectedSlotPassed ||
+    isSelectedSlotBlocked ||
+    isSelectedSlotFull;
+
+  const pickFirstValidSlotForDate = (dateKey: string, refNow: Date): string => {
+    const refToday = getCairoDateKey(refNow);
+    const dayBlocked = blockedDaysMap[dateKey];
+    const candidates =
+      dateKey === refToday
+        ? hourlySlots.filter((s) => !isSlotPassedInCairo(dateKey, s.value, refNow))
+        : hourlySlots;
+
+    if (dateKey === refToday && !dayBlocked?.isFullDayBlocked && candidates.length > 0) {
+      return WALK_IN_SLOT.value;
+    }
+
+    const firstOpen = candidates.find((s) => {
+      if (isSlotBlocked(s.value, dayBlocked?.blockedHours)) return false;
+      const booked = slotCounts[makeSlotKey(dateKey, s.value)] ?? 0;
+      return activeBaysCount > 0 && booked < activeBaysCount;
+    });
+    return firstOpen ? firstOpen.value : (candidates[0]?.value ?? '');
+  };
 
   const handleSelectDate = (dateKey: string) => {
+    const freshNow = new Date();
+    const freshToday = getCairoDateKey(freshNow);
+    if (!dateKey || dateKey < freshToday) {
+      setBookingError({
+        ar: 'لا يمكن اختيار تاريخ سابق',
+        en: 'Past dates cannot be selected',
+      });
+      return;
+    }
+    setNowMs(freshNow.getTime());
     setSelectedDate(dateKey);
     setBookingError(null);
-    const dayObj = bookingDays.find((d) => d.dateKey === dateKey);
-    const dayBlocked = blockedDaysMap[dateKey];
-    if (dayObj?.isToday && !dayBlocked?.isFullDayBlocked) {
-      setSelectedSlot(WALK_IN_SLOT.value);
-    } else if (hourlySlots.length > 0) {
-      const firstOpen = hourlySlots.find((s) => {
-        if (isSlotBlocked(s.value, dayBlocked?.blockedHours)) return false;
-        const booked = slotCounts[makeSlotKey(dateKey, s.value)] ?? 0;
-        return activeBaysCount > 0 && booked < activeBaysCount;
-      });
-      setSelectedSlot(firstOpen ? firstOpen.value : hourlySlots[0].value);
-    }
+    setSelectedSlot(pickFirstValidSlotForDate(dateKey, freshNow));
   };
 
   const toggleAddon = (id: string) => {
@@ -221,8 +294,36 @@ export function CustomerApp() {
     setPromoError(null);
   };
 
+  const triggerSlotPassedFeedback = (freshNow: Date) => {
+    setNowMs(freshNow.getTime());
+    setSlotPassedToastVisible(true);
+    setBookingError({
+      ar: 'هذا الميعاد قد فات بالفعل، يرجى اختيار ميعاد آخر.',
+      en: 'This time slot has already passed. Please choose an upcoming time.',
+    });
+    const nextSlot = pickFirstValidSlotForDate(selectedDate, freshNow);
+    if (nextSlot) setSelectedSlot(nextSlot);
+  };
+
   const handleConfirmBooking = async () => {
-    if (!selectedMain || !user || isSelectedSlotUnavailable) return;
+    if (!selectedMain || !user) return;
+
+    // Submit-time guard: re-verify date + time in Africa/Cairo before writing to Firestore
+    const freshNow = new Date();
+    const freshToday = getCairoDateKey(freshNow);
+    const slotHasPassed =
+      selectedDate < freshToday ||
+      !selectedSlot ||
+      (selectedSlot !== WALK_IN_SLOT.value &&
+        isSlotPassedInCairo(selectedDate, selectedSlot, freshNow));
+
+    if (slotHasPassed) {
+      triggerSlotPassedFeedback(freshNow);
+      return;
+    }
+
+    if (isSelectedSlotUnavailable) return;
+
     setBookingError(null);
     setSubmitting(true);
 
@@ -246,13 +347,15 @@ export function CustomerApp() {
       setAppliedDiscount(null);
       setPromoInput('');
       setPromoError(null);
-      setSelectedDate(bookingDays[0].dateKey);
+      setSelectedDate(getCairoDateKey(new Date()));
       setSelectedSlot(WALK_IN_SLOT.value);
       setActiveTab('status');
     } catch (err) {
       console.error('[Carz] Booking creation failed:', err);
       const code = err instanceof Error ? err.message : '';
-      if (code === 'DAY_BLOCKED') {
+      if (code === 'SLOT_PASSED') {
+        triggerSlotPassedFeedback(new Date());
+      } else if (code === 'DAY_BLOCKED') {
         setBookingError({
           ar: 'الحجز غير متاح في هذا اليوم — اختار يوم تاني',
           en: 'Bookings are closed on this date — please choose another day',
@@ -337,6 +440,9 @@ export function CustomerApp() {
           useFreeWash={effectiveUseFreeWash}
           onToggleFreeWash={() => setUseFreeWash((prev) => !prev)}
           bookingDays={bookingDays}
+          todayDate={todayDate}
+          tomorrowDate={tomorrowDate}
+          nowMs={nowMs}
           selectedDate={selectedDate}
           onSelectDate={handleSelectDate}
           selectedSlot={selectedSlot}
@@ -406,6 +512,28 @@ export function CustomerApp() {
                   Thank you for your feedback!
                 </span>
               </span>
+            </div>
+          </div>,
+          document.body
+        )}
+
+      {slotPassedToastVisible &&
+        createPortal(
+          <div
+            id="slot-passed-toast"
+            role="alert"
+            className="fixed bottom-24 inset-x-4 z-[110] flex justify-center pointer-events-none"
+          >
+            <div className="rounded-2xl bg-[#241317] border border-[#DC2626]/65 px-4 py-3 shadow-2xl flex items-center gap-2.5 max-w-md">
+              <AlertTriangle className="w-5 h-5 text-red-400 shrink-0" />
+              <div className="flex flex-col text-start">
+                <span className="text-[13px] font-black text-white leading-snug">
+                  هذا الميعاد قد فات بالفعل، يرجى اختيار ميعاد آخر.
+                </span>
+                <span dir="ltr" className="text-[11px] font-medium text-red-200/85 leading-tight">
+                  This time slot has already passed. Please choose an upcoming time.
+                </span>
+              </div>
             </div>
           </div>,
           document.body

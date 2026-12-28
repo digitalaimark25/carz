@@ -16,7 +16,12 @@ import {
 } from 'firebase/firestore';
 import { db } from '../lib/firebase';
 import { sanitizePhone } from '../lib/phoneAuth';
-import { CARZ_STORE, getLocalDateKey, isSlotBlocked } from '../lib/storeInfo';
+import {
+  CARZ_STORE,
+  getCairoDateKey,
+  isSlotBlocked,
+  isSlotPassedInCairo,
+} from '../lib/storeInfo';
 import { fetchBlockedDayOnce, fetchSlotConfigOnce } from './useSlotConfig';
 import type {
   Booking,
@@ -159,9 +164,22 @@ export interface CreateBookingPayload {
 }
 
 export async function createBooking(payload: CreateBookingPayload): Promise<string> {
-  const slotDate = payload.slotDate || getLocalDateKey(new Date());
+  const now = new Date();
+  const todayCairo = getCairoDateKey(now);
+  const slotDate = payload.slotDate || todayCairo;
   const source: BookingSource =
     payload.source ?? (payload.userId ? 'online_booking' : 'walk_in');
+
+  // Guard against past dates or passed slots for online customer bookings
+  if (source === 'online_booking') {
+    if (
+      slotDate < todayCairo ||
+      (payload.slotTime !== 'Walk-in Now' &&
+        isSlotPassedInCairo(slotDate, payload.slotTime, now))
+    ) {
+      throw new Error('SLOT_PASSED');
+    }
+  }
 
   // Enforce live Owner-configured bays capacity & blocked dates/hours
   if (source === 'online_booking' || payload.slotTime !== 'Walk-in Now') {
