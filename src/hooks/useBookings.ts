@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import {
   addDoc,
   collection,
+  deleteDoc,
   doc,
   getDocs,
   limit,
@@ -10,6 +11,7 @@ import {
   query,
   runTransaction,
   serverTimestamp,
+  Timestamp,
   updateDoc,
   where,
   type DocumentData,
@@ -446,6 +448,39 @@ export async function updateBookingSpecialRequest(
     specialRequest: cleaned,
     updated_at: serverTimestamp(),
   });
+}
+
+export interface OwnerEditBookingPayload {
+  totalPrice: number;
+  paymentMethod: PaymentMethod | null;
+  customerName: string;
+  source: BookingSource;
+  assignedStaffName: string;
+  timestamp?: Date | null;
+}
+
+export async function ownerUpdateBookingTransaction(
+  bookingId: string,
+  payload: OwnerEditBookingPayload
+): Promise<void> {
+  const patch: Record<string, unknown> = {
+    total_price: Math.max(0, Math.round(Number(payload.totalPrice) || 0)),
+    paymentMethod: payload.paymentMethod,
+    customer_name: payload.customerName.trim(),
+    source: payload.source,
+    assignedStaffName: payload.assignedStaffName.trim() || null,
+    editedByOwner: true,
+    lastEditedAt: serverTimestamp(),
+    updated_at: serverTimestamp(),
+  };
+  if (payload.timestamp && !Number.isNaN(payload.timestamp.getTime())) {
+    patch.paymentConfirmedAt = Timestamp.fromDate(payload.timestamp);
+  }
+  await updateDoc(doc(db, 'bookings', bookingId), patch);
+}
+
+export async function ownerDeleteBooking(bookingId: string): Promise<void> {
+  await deleteDoc(doc(db, 'bookings', bookingId));
 }
 
 /**

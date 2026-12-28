@@ -18,12 +18,15 @@ service cloud.firestore {
       return isSignedIn() && userDoc().role == 'owner';
     }
 
-    function isStaffOrOwner() {
+    function isStaff() {
       return isSignedIn() && (
-        userDoc().role == 'owner' ||
         userDoc().role == 'staff' ||
         userDoc().role == 'admin'
       );
+    }
+
+    function isStaffOrOwner() {
+      return isOwner() || isStaff();
     }
 
     function isCafeStaff() {
@@ -112,8 +115,16 @@ service cloud.firestore {
       );
 
       allow update: if isSignedIn() && !isSubOwner() && (
-        // Staff & Owner can progress wash status, confirm payment, and assign staff
-        isStaffOrOwner()
+        // Owner has full update access (including editing completed transactions)
+        isOwner()
+        // Wash staff can progress status, confirm payment, and assign staff (cannot alter completed amounts)
+        || (
+          isStaff() &&
+          (
+            resource.data.status != 'completed' ||
+            !request.resource.data.diff(resource.data).affectedKeys().hasAny(['total_price'])
+          )
+        )
         // Customer Case 1: Cancel own booking while still waiting
         || (
           resource.data.user_id == request.auth.uid &&
@@ -212,7 +223,14 @@ service cloud.firestore {
         !('assignedStaffId' in request.resource.data) &&
         !('assignedStaffName' in request.resource.data)
       );
-      allow update, delete: if isOwner() || isCafeStaff();
+      allow update: if isOwner() || (
+        isCafeStaff() &&
+        (
+          resource.data.status != 'delivered' ||
+          !request.resource.data.diff(resource.data).affectedKeys().hasAny(['totalAmount'])
+        )
+      );
+      allow delete: if isOwner();
     }
 
     // Slot Configuration (read allowed for booking views; strictly owner writes)

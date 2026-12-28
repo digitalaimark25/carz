@@ -1,7 +1,9 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   Banknote,
   Car,
+  CheckCircle2,
   Coffee,
   FileSpreadsheet,
   FileText,
@@ -9,14 +11,22 @@ import {
   Gift,
   Loader2,
   MessageSquare,
+  Pencil,
   ReceiptText,
   Smartphone,
   Star,
   Store,
+  Trash2,
   Wrench,
 } from 'lucide-react';
 import { BilingualLabel } from '../BilingualLabel';
+import {
+  DeleteTransactionModal,
+  EditTransactionModal,
+  type EditableTransaction,
+} from './TransactionActionModals';
 import { ReportDateFilter } from '../shared/ReportDateFilter';
+import { useAuth } from '../../context/useAuth';
 import {
   resolveReportDateRange,
   type ReportRangeMode,
@@ -26,7 +36,14 @@ import {
   getCairoDateKey,
   getCairoDayBoundaryMs,
 } from '../../lib/storeInfo';
-import type { Booking, BookingSource, CafeOrder, PaymentMethod } from '../../types';
+import type {
+  Booking,
+  BookingSource,
+  CafeAppPaymentOption,
+  CafeOrder,
+  CafeOrderSource,
+  PaymentMethod,
+} from '../../types';
 
 type DepartmentFilter = 'all' | 'car_wash' | 'cafe';
 
@@ -34,19 +51,24 @@ interface ReportsTabProps {
   bookings: Booking[];
   cafeOrders?: CafeOrder[];
   loading: boolean;
+  staffNameSuggestions?: string[];
 }
 
 interface UnifiedTransaction {
   id: string;
+  docId: string;
   timestampMs: number;
   dateTimeLabel: string;
   department: 'car_wash' | 'cafe';
   departmentAr: string;
   departmentEn: string;
+  source: BookingSource | CafeOrderSource;
   subTagAr: string;
   subTagEn: string;
   customerName: string;
   assignedStaffName: string;
+  paymentMethod: PaymentMethod | null;
+  paymentOption: CafeAppPaymentOption | null;
   paymentMethodAr: string;
   paymentMethodEn: string;
   amount: number;
@@ -84,7 +106,7 @@ function isConfirmedWashBooking(booking: Booking): boolean {
 }
 
 function getBookingRevenueDate(booking: Booking): Date | null {
-  const ts = booking.paymentConfirmedAt ?? booking.updated_at ?? booking.created_at;
+  const ts = booking.paymentConfirmedAt ?? booking.created_at ?? booking.updated_at;
   if (ts && typeof ts.toDate === 'function') {
     return ts.toDate();
   }
@@ -95,7 +117,7 @@ function getBookingRevenueDate(booking: Booking): Date | null {
 }
 
 function getBookingActivityMs(booking: Booking): number | null {
-  const ts = booking.created_at ?? booking.updated_at ?? booking.paymentConfirmedAt;
+  const ts = booking.created_at ?? booking.paymentConfirmedAt ?? booking.updated_at;
   if (ts && typeof ts.toDate === 'function') {
     return ts.toDate().getTime();
   }
@@ -106,7 +128,7 @@ function getBookingActivityMs(booking: Booking): number | null {
 }
 
 function getCafeOrderDate(order: CafeOrder): Date | null {
-  const ts = order.updatedAt ?? order.createdAt;
+  const ts = order.createdAt ?? order.updatedAt;
   if (ts && typeof ts.toDate === 'function') {
     return ts.toDate();
   }
@@ -123,12 +145,29 @@ function formatPaymentMethod(
   return { ar: 'كاش', en: 'Cash' };
 }
 
-export function ReportsTab({ bookings, cafeOrders = [], loading }: ReportsTabProps) {
+export function ReportsTab({
+  bookings,
+  cafeOrders = [],
+  loading,
+  staffNameSuggestions = [],
+}: ReportsTabProps) {
+  const { profile } = useAuth();
+  const isOwner = profile?.role === 'owner';
+
   const [todayKey] = useState(() => getCairoDateKey(new Date()));
   const [mode, setMode] = useState<ReportRangeMode>('today');
   const [customStart, setCustomStart] = useState<string>(todayKey);
   const [customEnd, setCustomEnd] = useState<string>(todayKey);
   const [departmentFilter, setDepartmentFilter] = useState<DepartmentFilter>('all');
+  const [editingTx, setEditingTx] = useState<EditableTransaction | null>(null);
+  const [deletingTx, setDeletingTx] = useState<EditableTransaction | null>(null);
+  const [toastMsg, setToastMsg] = useState<{ ar: string; en: string } | null>(null);
+
+  useEffect(() => {
+    if (!toastMsg) return;
+    const timer = window.setTimeout(() => setToastMsg(null), 3500);
+    return () => window.clearTimeout(timer);
+  }, [toastMsg]);
 
   const range = useMemo(
     () => resolveReportDateRange(mode, todayKey, customStart, customEnd),
@@ -211,15 +250,19 @@ export function ReportsTab({ bookings, cafeOrders = [], loading }: ReportsTabPro
 
       return {
         id: `wash-${b.id}`,
+        docId: b.id,
         timestampMs: d.getTime(),
         dateTimeLabel: formatDateTimeCairo(d),
         department: 'car_wash',
         departmentAr: 'مغسلة',
         departmentEn: 'Car Wash',
+        source: src,
         subTagAr: srcMeta.ar,
         subTagEn: srcMeta.en,
         customerName: b.customer_name || 'عميل مباشر',
         assignedStaffName: b.assignedStaffName?.trim() || '—',
+        paymentMethod: b.paymentMethod ?? null,
+        paymentOption: null,
         paymentMethodAr: payMeta.ar,
         paymentMethodEn: payMeta.en,
         amount: b.total_price,
@@ -232,15 +275,19 @@ export function ReportsTab({ bookings, cafeOrders = [], loading }: ReportsTabPro
 
       return {
         id: `cafe-${o.id}`,
+        docId: o.id,
         timestampMs: d.getTime(),
         dateTimeLabel: formatDateTimeCairo(d),
         department: 'cafe',
         departmentAr: 'كافيه',
         departmentEn: 'Cafe',
+        source: o.orderSource,
         subTagAr: o.orderSource === 'app' ? 'تطبيق' : 'كاشير',
         subTagEn: o.orderSource === 'app' ? 'App' : 'POS',
         customerName: o.customerName || 'عميل كاشير',
         assignedStaffName: o.assignedStaffName?.trim() || '—',
+        paymentMethod: o.paymentMethod ?? null,
+        paymentOption: o.paymentOption ?? null,
         paymentMethodAr: payMeta.ar,
         paymentMethodEn: payMeta.en,
         amount: o.totalAmount,
@@ -670,65 +717,115 @@ export function ReportsTab({ bookings, cafeOrders = [], loading }: ReportsTabPro
                       <th className="py-3 px-3 text-start">الموظف المسؤول • Staff</th>
                       <th className="py-3 px-3 text-start">الدفع • Payment</th>
                       <th className="py-3 px-3 text-end">المبلغ • EGP</th>
+                      {isOwner && (
+                        <th className="py-3 px-3 text-center print:hidden">
+                          إجراءات • Actions
+                        </th>
+                      )}
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-[#263042]/70 text-[12.5px] print:divide-gray-300">
-                    {filteredTransactions.map((tx) => (
-                      <tr
-                        key={tx.id}
-                        className="hover:bg-[#1A2233]/40 transition-colors print:text-black"
-                      >
-                        <td className="py-3 px-3 whitespace-nowrap">
-                          <span className="ltr-num font-bold text-[#E2E8F0] print:text-black">
-                            {tx.dateTimeLabel}
-                          </span>
-                        </td>
+                    {filteredTransactions.map((tx) => {
+                      const editable: EditableTransaction = {
+                        rowKey: tx.id,
+                        docId: tx.docId,
+                        department: tx.department,
+                        departmentAr: tx.departmentAr,
+                        departmentEn: tx.departmentEn,
+                        source: tx.source,
+                        customerName: tx.customerName,
+                        assignedStaffName: tx.assignedStaffName,
+                        paymentMethod: tx.paymentMethod,
+                        paymentOption: tx.paymentOption,
+                        amount: tx.amount,
+                        timestampMs: tx.timestampMs,
+                        dateTimeLabel: tx.dateTimeLabel,
+                      };
 
-                        <td className="py-3 px-3 whitespace-nowrap">
-                          <div className="inline-flex items-center gap-1.5">
-                            <span
-                              className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[11px] font-extrabold print:border-gray-400 print:text-black print:bg-transparent ${
-                                tx.department === 'car_wash'
-                                  ? 'bg-[#38BDF8]/15 border-[#38BDF8]/40 text-[#38BDF8]'
-                                  : 'bg-amber-500/15 border-amber-400/45 text-amber-300'
-                              }`}
-                            >
-                              {tx.department === 'car_wash' ? (
-                                <Car className="w-3 h-3 print:hidden" />
-                              ) : (
-                                <Coffee className="w-3 h-3 print:hidden" />
-                              )}
-                              {tx.departmentAr}
+                      return (
+                        <tr
+                          key={tx.id}
+                          className="hover:bg-[#1A2233]/40 transition-colors print:text-black"
+                        >
+                          <td className="py-3 px-3 whitespace-nowrap">
+                            <span className="ltr-num font-bold text-[#E2E8F0] print:text-black">
+                              {tx.dateTimeLabel}
                             </span>
-                            <span className="text-[10.5px] font-semibold text-[#94A3B8] print:text-gray-700">
-                              ({tx.subTagAr})
+                          </td>
+
+                          <td className="py-3 px-3 whitespace-nowrap">
+                            <div className="inline-flex items-center gap-1.5">
+                              <span
+                                className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[11px] font-extrabold print:border-gray-400 print:text-black print:bg-transparent ${
+                                  tx.department === 'car_wash'
+                                    ? 'bg-[#38BDF8]/15 border-[#38BDF8]/40 text-[#38BDF8]'
+                                    : 'bg-amber-500/15 border-amber-400/45 text-amber-300'
+                                }`}
+                              >
+                                {tx.department === 'car_wash' ? (
+                                  <Car className="w-3 h-3 print:hidden" />
+                                ) : (
+                                  <Coffee className="w-3 h-3 print:hidden" />
+                                )}
+                                {tx.departmentAr}
+                              </span>
+                              <span className="text-[10.5px] font-semibold text-[#94A3B8] print:text-gray-700">
+                                ({tx.subTagAr})
+                              </span>
+                            </div>
+                          </td>
+
+                          <td className="py-3 px-3 font-bold text-white print:text-black">
+                            {tx.customerName}
+                          </td>
+
+                          <td className="py-3 px-3 font-semibold text-[#CBD5E1] print:text-black">
+                            {tx.assignedStaffName}
+                          </td>
+
+                          <td className="py-3 px-3 whitespace-nowrap text-[#CBD5E1] print:text-black">
+                            <span className="font-bold">{tx.paymentMethodAr}</span>
+                            <span className="text-[10.5px] text-[#94A3B8] print:text-gray-600">
+                              {' '}
+                              • {tx.paymentMethodEn}
                             </span>
-                          </div>
-                        </td>
+                          </td>
 
-                        <td className="py-3 px-3 font-bold text-white print:text-black">
-                          {tx.customerName}
-                        </td>
+                          <td className="py-3 px-3 whitespace-nowrap text-end">
+                            <span className="ltr-num font-black text-[#10B981] print:text-black">
+                              {tx.amount.toLocaleString('en-US')} EGP
+                            </span>
+                          </td>
 
-                        <td className="py-3 px-3 font-semibold text-[#CBD5E1] print:text-black">
-                          {tx.assignedStaffName}
-                        </td>
-
-                        <td className="py-3 px-3 whitespace-nowrap text-[#CBD5E1] print:text-black">
-                          <span className="font-bold">{tx.paymentMethodAr}</span>
-                          <span className="text-[10.5px] text-[#94A3B8] print:text-gray-600">
-                            {' '}
-                            • {tx.paymentMethodEn}
-                          </span>
-                        </td>
-
-                        <td className="py-3 px-3 whitespace-nowrap text-end">
-                          <span className="ltr-num font-black text-[#10B981] print:text-black">
-                            {tx.amount.toLocaleString('en-US')} EGP
-                          </span>
-                        </td>
-                      </tr>
-                    ))}
+                          {isOwner && (
+                            <td className="py-3 px-3 whitespace-nowrap print:hidden">
+                              <div className="flex items-center justify-center gap-1.5">
+                                <button
+                                  type="button"
+                                  id={`edit-tx-${tx.id}`}
+                                  onClick={() => setEditingTx(editable)}
+                                  title="تعديل / Edit"
+                                  aria-label={`Edit transaction ${tx.customerName}`}
+                                  className="w-8 h-8 rounded-lg bg-[#38BDF8]/12 hover:bg-[#38BDF8]/25 border border-[#38BDF8]/35 text-[#38BDF8] flex items-center justify-center transition-colors cursor-pointer"
+                                >
+                                  <Pencil className="w-3.5 h-3.5" />
+                                </button>
+                                <button
+                                  type="button"
+                                  id={`delete-tx-${tx.id}`}
+                                  onClick={() => setDeletingTx(editable)}
+                                  title="حذف / Delete"
+                                  aria-label={`Delete transaction ${tx.customerName}`}
+                                  className="w-8 h-8 rounded-lg bg-[#DC2626]/12 hover:bg-[#DC2626]/25 border border-[#DC2626]/35 text-red-400 flex items-center justify-center transition-colors cursor-pointer"
+                                >
+                                  <Trash2 className="w-3.5 h-3.5" />
+                                </button>
+                              </div>
+                            </td>
+                          )}
+                        </tr>
+                      );
+                    })}
                   </tbody>
                   <tfoot>
                     <tr className="bg-[#0B0E14] border-t-2 border-[#263042] font-black text-white print:bg-gray-100 print:text-black print:border-black">
@@ -741,6 +838,7 @@ export function ReportsTab({ bookings, cafeOrders = [], loading }: ReportsTabPro
                       <td className="py-3 px-3 text-end ltr-num text-[15px] text-[#10B981] print:text-black">
                         {filteredTotalAmount.toLocaleString('en-US')} EGP
                       </td>
+                      {isOwner && <td className="print:hidden" />}
                     </tr>
                   </tfoot>
                 </table>
@@ -850,6 +948,55 @@ export function ReportsTab({ bookings, cafeOrders = [], loading }: ReportsTabPro
           </section>
         </>
       )}
+
+      {isOwner && editingTx && (
+        <EditTransactionModal
+          transaction={editingTx}
+          staffSuggestions={staffNameSuggestions}
+          onSaved={() =>
+            setToastMsg({
+              ar: 'تم تعديل العملية بنجاح',
+              en: 'Transaction updated',
+            })
+          }
+          onClose={() => setEditingTx(null)}
+        />
+      )}
+
+      {isOwner && deletingTx && (
+        <DeleteTransactionModal
+          transaction={deletingTx}
+          onDeleted={() =>
+            setToastMsg({
+              ar: 'تم حذف العملية وإعادة حساب الإيرادات',
+              en: 'Transaction deleted & totals recalculated',
+            })
+          }
+          onClose={() => setDeletingTx(null)}
+        />
+      )}
+
+      {toastMsg &&
+        createPortal(
+          <div
+            id="owner-tx-action-toast"
+            role="status"
+            className="fixed bottom-24 inset-x-4 z-[120] flex justify-center pointer-events-none print:hidden"
+          >
+            <div className="rounded-2xl bg-[#10221D] border border-[#10B981]/60 px-4 py-3 shadow-2xl flex items-center gap-2.5 text-[#10B981]">
+              <CheckCircle2 className="w-5 h-5 shrink-0" />
+              <div className="flex flex-col text-start">
+                <span className="text-[13px] font-black text-white leading-snug">
+                  {toastMsg.ar}
+                </span>
+                <span dir="ltr" className="text-[11px] font-medium text-[#10B981] leading-tight">
+                  {toastMsg.en}
+                </span>
+              </div>
+            </div>
+          </div>,
+          document.body
+        )}
     </div>
   );
 }

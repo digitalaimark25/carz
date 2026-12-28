@@ -17,6 +17,7 @@ import {
   query,
   serverTimestamp,
   setDoc,
+  Timestamp,
   updateDoc,
   where,
   type DocumentData,
@@ -490,6 +491,41 @@ export async function updateCafeOrderStatus(
     patch.assignedStaffName = staff.name;
   }
   await updateDoc(doc(db, 'cafe_orders', orderId), patch);
+}
+
+export interface OwnerEditCafeOrderPayload {
+  totalAmount: number;
+  paymentMethod: PaymentMethod | null;
+  paymentOption: CafeAppPaymentOption | null;
+  customerName: string;
+  orderSource: CafeOrderSource;
+  assignedStaffName: string;
+  timestamp?: Date | null;
+}
+
+export async function ownerUpdateCafeOrderTransaction(
+  orderId: string,
+  payload: OwnerEditCafeOrderPayload
+): Promise<void> {
+  const patch: Record<string, unknown> = {
+    totalAmount: Math.max(0, Math.round(Number(payload.totalAmount) || 0)),
+    paymentMethod: payload.paymentMethod,
+    paymentOption: payload.paymentOption,
+    customerName: payload.customerName.trim() || 'عميل كاشير',
+    orderSource: payload.orderSource,
+    assignedStaffName: payload.assignedStaffName.trim() || null,
+    editedByOwner: true,
+    lastEditedAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  };
+  if (payload.timestamp && !Number.isNaN(payload.timestamp.getTime())) {
+    patch.createdAt = Timestamp.fromDate(payload.timestamp);
+  }
+  await updateDoc(doc(db, 'cafe_orders', orderId), patch);
+}
+
+export async function ownerDeleteCafeOrder(orderId: string): Promise<void> {
+  await deleteDoc(doc(db, 'cafe_orders', orderId));
 }
 
 /**

@@ -88,7 +88,7 @@ function isConfirmedWashBooking(booking: Booking): boolean {
 }
 
 function getBookingRevenueDate(booking: Booking): Date | null {
-  const ts = booking.paymentConfirmedAt ?? booking.updated_at ?? booking.created_at;
+  const ts = booking.paymentConfirmedAt ?? booking.created_at ?? booking.updated_at;
   if (ts && typeof ts.toDate === 'function') return ts.toDate();
   if (booking.slot_date) {
     return new Date(getCairoDayBoundaryMs(booking.slot_date, false) + 12 * 3600_000);
@@ -97,7 +97,7 @@ function getBookingRevenueDate(booking: Booking): Date | null {
 }
 
 function getBookingActivityMs(booking: Booking): number | null {
-  const ts = booking.created_at ?? booking.updated_at ?? booking.paymentConfirmedAt;
+  const ts = booking.created_at ?? booking.paymentConfirmedAt ?? booking.updated_at;
   if (ts && typeof ts.toDate === 'function') return ts.toDate().getTime();
   if (booking.slot_date) {
     return getCairoDayBoundaryMs(booking.slot_date, false) + 12 * 3600_000;
@@ -106,7 +106,7 @@ function getBookingActivityMs(booking: Booking): number | null {
 }
 
 function getCafeOrderDate(order: CafeOrder): Date | null {
-  const ts = order.updatedAt ?? order.createdAt;
+  const ts = order.createdAt ?? order.updatedAt;
   if (ts && typeof ts.toDate === 'function') return ts.toDate();
   return null;
 }

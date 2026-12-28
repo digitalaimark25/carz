@@ -295,6 +295,13 @@ export function OwnerDashboard() {
                 bookings={bookings}
                 cafeOrders={cafeOrders}
                 loading={bookingsLoading}
+                staffNameSuggestions={Array.from(
+                  new Set(
+                    [...washStaff, ...cafeStaff]
+                      .map((u) => u.fullName?.trim())
+                      .filter((n): n is string => Boolean(n))
+                  )
+                )}
               />
             </>
           )}
