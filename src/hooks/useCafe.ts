@@ -27,7 +27,7 @@ import {
   phoneToAuthEmail,
   sanitizePhone,
 } from '../lib/phoneAuth';
-import { getLocalDateKey } from '../lib/storeInfo';
+import { getCairoDateKey, getLocalDateKey } from '../lib/storeInfo';
 import type {
   CafeAppPaymentOption,
   CafeCategory,
@@ -311,6 +311,7 @@ export function useCustomerBookingCafeOrders(
   customerId: string | undefined,
   bookingId: string | undefined
 ) {
+  const [todayCairo] = useState(() => getCairoDateKey(new Date()));
   const [state, setState] = useState<{
     uid: string | undefined;
     items: CafeOrder[];
@@ -346,14 +347,39 @@ export function useCustomerBookingCafeOrders(
     return state.items.filter((o) => o.bookingId === bookingId);
   }, [customerId, bookingId, state]);
 
+  const allOrders = useMemo(() => {
+    if (!customerId || state.uid !== customerId) return [];
+    return state.items;
+  }, [customerId, state]);
+
+  const todayOrders = useMemo(() => {
+    if (!customerId || state.uid !== customerId) return [];
+    return state.items.filter((o) => {
+      if (o.status !== 'delivered') return true;
+      const ts = o.createdAt ?? o.updatedAt;
+      if (ts && typeof ts.toDate === 'function') {
+        return getCairoDateKey(ts.toDate()) === todayCairo;
+      }
+      return true;
+    });
+  }, [customerId, state, todayCairo]);
+
+  const activeOrdersCount = useMemo(
+    () => allOrders.filter((o) => o.status !== 'delivered').length,
+    [allOrders]
+  );
+
   return {
     orders: bookingOrders,
+    allOrders,
+    todayOrders,
+    activeOrdersCount,
     loading: Boolean(customerId) && state.uid !== customerId,
   };
 }
 
 export interface CreateAppCafeOrderPayload {
-  bookingId: string;
+  bookingId: string | null;
   customerId: string;
   customerName: string;
   customerPhone: string;
@@ -362,25 +388,28 @@ export interface CreateAppCafeOrderPayload {
   notes: string;
   totalAmount: number;
   paymentOption: CafeAppPaymentOption;
+  paymentMethod?: PaymentMethod | null;
 }
 
 export async function createAppCafeOrder(
   payload: CreateAppCafeOrderPayload
 ): Promise<string> {
   const orderNumber = generateCafeOrderNumber();
+  const trimmedNotes = payload.notes.trim();
   await addDoc(collection(db, 'cafe_orders'), {
     orderNumber,
     orderSource: 'app',
-    bookingId: payload.bookingId,
+    bookingId: payload.bookingId ?? null,
     customerId: payload.customerId,
     customerName: payload.customerName.trim() || 'عميل كارز',
     customerPhone: payload.customerPhone.trim(),
     carInfo: payload.carInfo.trim(),
     items: payload.items,
-    notes: payload.notes.trim(),
+    notes: trimmedNotes,
+    tableNote: trimmedNotes,
     totalAmount: Math.max(0, Math.round(payload.totalAmount)),
     paymentOption: payload.paymentOption,
-    paymentMethod: null,
+    paymentMethod: payload.paymentMethod ?? null,
     status: 'pending',
     createdAt: serverTimestamp(),
     updatedAt: serverTimestamp(),

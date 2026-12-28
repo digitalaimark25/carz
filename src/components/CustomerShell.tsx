@@ -1,14 +1,15 @@
 import { useEffect, useRef, type ReactNode } from 'react';
-import { Award, CalendarPlus, Car, LogOut, MapPin } from 'lucide-react';
+import { Award, CalendarPlus, Car, Coffee, LogOut, MapPin } from 'lucide-react';
 import { CARZ_STORE } from '../lib/storeInfo';
 import { BilingualLabel } from './BilingualLabel';
 
-export type CustomerTab = 'book' | 'status' | 'loyalty';
+export type CustomerTab = 'book' | 'status' | 'cafe' | 'loyalty';
 
 interface CustomerShellProps {
   activeTab: CustomerTab;
   onTabChange: (tab: CustomerTab) => void;
   hasActiveWash: boolean;
+  cafeBadgeCount?: number;
   onSignOut: () => void;
   bottomSlot?: ReactNode;
   children: ReactNode;
@@ -22,6 +23,7 @@ const NAV_TABS: Array<{
 }> = [
   { id: 'book', ar: 'احجز', en: 'Book', icon: CalendarPlus },
   { id: 'status', ar: 'عربيتك', en: 'Status', icon: Car },
+  { id: 'cafe', ar: 'الكافيه', en: 'Cafe', icon: Coffee },
   { id: 'loyalty', ar: 'الهدايا', en: 'Loyalty', icon: Award },
 ];
 
@@ -29,6 +31,7 @@ export function CustomerShell({
   activeTab,
   onTabChange,
   hasActiveWash,
+  cafeBadgeCount = 0,
   onSignOut,
   bottomSlot,
   children,
@@ -91,23 +94,24 @@ export function CustomerShell({
           {children}
         </main>
 
-        {/* Flex-locked Sticky Confirm CTA — physically above Bottom Nav, never overlaps content */}
+        {/* Flex-locked Sticky Confirm CTA / Cafe Cart Bar — physically above Bottom Nav */}
         {bottomSlot && (
           <div className="shrink-0 z-30 px-4 py-2.5 bg-[#0B0E14] border-t border-[#263042]/80">
             {bottomSlot}
           </div>
         )}
 
-        {/* Flex-locked 3-Tab Bottom Navigation Bar — cleanly above iOS Home Indicator */}
+        {/* Flex-locked 4-Tab Bottom Navigation Bar — cleanly above iOS Home Indicator */}
         <nav
           aria-label="Primary Navigation"
           className="shrink-0 z-40 bg-[#141923] border-t border-[#263042] pb-[env(safe-area-inset-bottom)]"
         >
-          <div className="grid grid-cols-3 h-[68px]">
+          <div className="grid grid-cols-4 h-[68px]">
             {NAV_TABS.map((tab) => {
               const Icon = tab.icon;
               const isActive = activeTab === tab.id;
               const showCyanDot = tab.id === 'status' && hasActiveWash;
+              const showCafeBadge = tab.id === 'cafe' && cafeBadgeCount > 0;
 
               return (
                 <button
@@ -116,18 +120,18 @@ export function CustomerShell({
                   type="button"
                   onClick={() => onTabChange(tab.id)}
                   aria-current={isActive ? 'page' : undefined}
-                  className="relative h-full flex flex-col items-center justify-center px-2 transition-colors cursor-pointer"
+                  className="relative h-full flex flex-col items-center justify-center px-1 transition-colors cursor-pointer min-w-0"
                 >
                   {/* Active top bar in Primary Brand Red (#DC2626) */}
                   <span
-                    className={`absolute top-0 inset-x-7 h-[3px] rounded-b-full transition-all ${
+                    className={`absolute top-0 inset-x-4 h-[3px] rounded-b-full transition-all ${
                       isActive ? 'bg-[#DC2626] opacity-100' : 'bg-transparent opacity-0'
                     }`}
                   />
 
                   <div className="relative mb-1">
                     <Icon
-                      className={`w-5 h-5 transition-colors ${
+                      className={`w-[19px] h-[19px] transition-colors ${
                         isActive ? 'text-[#DC2626]' : 'text-[#94A3B8]'
                       }`}
                     />
@@ -137,6 +141,11 @@ export function CustomerShell({
                         <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-[#38BDF8] ring-2 ring-[#141923]" />
                       </span>
                     )}
+                    {showCafeBadge && (
+                      <span className="ltr-num absolute -top-1.5 -left-2.5 min-w-[16px] h-4 px-1 rounded-full bg-amber-400 text-[#140E0A] text-[10px] font-black flex items-center justify-center ring-2 ring-[#141923]">
+                        {cafeBadgeCount > 9 ? '9+' : cafeBadgeCount}
+                      </span>
+                    )}
                   </div>
 
                   <BilingualLabel
@@ -144,8 +153,8 @@ export function CustomerShell({
                     en={tab.en}
                     size="xs"
                     align="center"
-                    arClassName={isActive ? 'text-[#DC2626]' : 'text-[#E2E8F0]'}
-                    enClassName={isActive ? 'text-[#DC2626]/80' : 'text-[#94A3B8]/70'}
+                    arClassName={`whitespace-nowrap text-[11.5px] ${isActive ? 'text-[#DC2626]' : 'text-[#E2E8F0]'}`}
+                    enClassName={`whitespace-nowrap text-[9.5px] ${isActive ? 'text-[#DC2626]/80' : 'text-[#94A3B8]/70'}`}
                   />
                 </button>
               );

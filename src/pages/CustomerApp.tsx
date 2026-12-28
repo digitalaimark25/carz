@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { AlertTriangle, CheckCircle2 } from 'lucide-react';
 import { CustomerShell, type CustomerTab } from '../components/CustomerShell';
+import { CafeCartBar, CustomerCafeTab } from '../components/customer/CustomerCafeTab';
 import { LoyaltyTab } from '../components/customer/LoyaltyTab';
 import { ConfirmBookingBar, ReserveTab } from '../components/customer/ReserveTab';
 import { StatusTab } from '../components/customer/StatusTab';
@@ -49,11 +50,15 @@ export function CustomerApp() {
     completedBookings,
     loading: bookingsLoading,
   } = useCustomerBookings(user?.uid);
-  const { availableItems: availableCafeItems } = useCafeMenu(Boolean(user));
-  const { orders: bookingCafeOrders } = useCustomerBookingCafeOrders(
-    user?.uid,
-    activeBooking?.id
-  );
+  const {
+    availableItems: availableCafeItems,
+    loading: cafeMenuLoading,
+  } = useCafeMenu(Boolean(user));
+  const {
+    orders: bookingCafeOrders,
+    todayOrders: todayCafeOrders,
+    activeOrdersCount: activeCafeOrdersCount,
+  } = useCustomerBookingCafeOrders(user?.uid, activeBooking?.id);
 
   // Live clock tick anchored to Africa/Cairo so passed slots disappear automatically
   const [nowMs, setNowMs] = useState(() => Date.now());
@@ -89,7 +94,35 @@ export function CustomerApp() {
   const [activeTab, setActiveTab] = useState<CustomerTab>('book');
   const [ratingToastVisible, setRatingToastVisible] = useState(false);
   const [slotPassedToastVisible, setSlotPassedToastVisible] = useState(false);
+  const [cafeOrderToastNumber, setCafeOrderToastNumber] = useState<string | null>(null);
+  const [cafeCartQuantities, setCafeCartQuantities] = useState<Record<string, number>>({});
+  const [cafeCheckoutOpen, setCafeCheckoutOpen] = useState(false);
   const hasAutoRouted = useRef(false);
+
+  const cafeCartSummary = useMemo(() => {
+    let count = 0;
+    let total = 0;
+    for (const item of availableCafeItems) {
+      const qty = cafeCartQuantities[item.id] ?? 0;
+      if (qty > 0) {
+        count += qty;
+        total += item.price * qty;
+      }
+    }
+    return { count, total };
+  }, [availableCafeItems, cafeCartQuantities]);
+
+  const handleUpdateCafeQty = (itemId: string, delta: number) => {
+    setCafeCartQuantities((prev) => {
+      const next = Math.max(0, (prev[itemId] ?? 0) + delta);
+      if (next === 0) {
+        const copy = { ...prev };
+        delete copy[itemId];
+        return copy;
+      }
+      return { ...prev, [itemId]: next };
+    });
+  };
 
   const pendingRatingBooking = useMemo(
     () =>
@@ -114,6 +147,12 @@ export function CustomerApp() {
     const timer = window.setTimeout(() => setSlotPassedToastVisible(false), 4500);
     return () => window.clearTimeout(timer);
   }, [slotPassedToastVisible]);
+
+  useEffect(() => {
+    if (!cafeOrderToastNumber) return;
+    const timer = window.setTimeout(() => setCafeOrderToastNumber(null), 4000);
+    return () => window.clearTimeout(timer);
+  }, [cafeOrderToastNumber]);
 
   useEffect(() => {
     if (!user || bookingsLoading || hasAutoRouted.current) return;
@@ -413,6 +452,7 @@ export function CustomerApp() {
         setBookingError(null);
       }}
       hasActiveWash={Boolean(activeBooking)}
+      cafeBadgeCount={cafeCartSummary.count + activeCafeOrdersCount}
       onSignOut={() => void signOut()}
       bottomSlot={
         activeTab === 'book' ? (
@@ -421,6 +461,12 @@ export function CustomerApp() {
             disabled={!selectedMain || isSelectedSlotUnavailable}
             submitting={submitting}
             onConfirm={handleConfirmBooking}
+          />
+        ) : activeTab === 'cafe' && cafeCartSummary.count > 0 ? (
+          <CafeCartBar
+            itemCount={cafeCartSummary.count}
+            totalAmount={cafeCartSummary.total}
+            onOpenCheckout={() => setCafeCheckoutOpen(true)}
           />
         ) : undefined
       }
@@ -482,6 +528,24 @@ export function CustomerApp() {
         />
       )}
 
+      {activeTab === 'cafe' && (
+        <CustomerCafeTab
+          availableItems={availableCafeItems}
+          menuLoading={cafeMenuLoading}
+          todayOrders={todayCafeOrders}
+          activeBooking={activeBooking}
+          customerId={user?.uid ?? ''}
+          customerName={profile?.full_name || ''}
+          customerPhone={profile?.phone || ''}
+          quantities={cafeCartQuantities}
+          onUpdateQty={handleUpdateCafeQty}
+          onClearCart={() => setCafeCartQuantities({})}
+          checkoutOpen={cafeCheckoutOpen}
+          onCloseCheckout={() => setCafeCheckoutOpen(false)}
+          onOrderPlaced={(orderNumber) => setCafeOrderToastNumber(orderNumber)}
+        />
+      )}
+
       {activeTab === 'loyalty' && (
         <LoyaltyTab
           profile={profile}
@@ -512,6 +576,29 @@ export function CustomerApp() {
                   Thank you for your feedback!
                 </span>
               </span>
+            </div>
+          </div>,
+          document.body
+        )}
+
+      {cafeOrderToastNumber &&
+        createPortal(
+          <div
+            id="cafe-order-toast"
+            role="status"
+            className="fixed bottom-24 inset-x-4 z-[110] flex justify-center pointer-events-none"
+          >
+            <div className="rounded-2xl bg-[#1D1610] border border-amber-400/65 px-4 py-3 shadow-2xl flex items-center gap-2.5 max-w-md">
+              <CheckCircle2 className="w-5 h-5 text-amber-400 shrink-0" />
+              <div className="flex flex-col text-start">
+                <span className="text-[13px] font-black text-white leading-snug">
+                  تم إرسال طلبك للكافيه{' '}
+                  <span className="ltr-num text-amber-300">{cafeOrderToastNumber}</span>
+                </span>
+                <span dir="ltr" className="text-[11px] font-medium text-amber-200/80 leading-tight">
+                  Order sent to Carz Cafe — track it live above!
+                </span>
+              </div>
             </div>
           </div>,
           document.body

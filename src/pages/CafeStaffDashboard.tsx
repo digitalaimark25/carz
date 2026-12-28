@@ -335,7 +335,10 @@ export function CafeStaffDashboard() {
                           {isApp
                             ? order.paymentOption === 'add_to_wash_bill'
                               ? 'على حساب الغسلة • Wash Bill'
-                              : 'كاش في الاستراحة • Cash in Lounge'
+                              : order.paymentMethod === 'instapay' ||
+                                  order.paymentMethod === 'vodafone_cash'
+                                ? paymentMethodLabel(order.paymentMethod)
+                                : 'كاش في الاستراحة • Cash in Lounge'
                             : paymentMethodLabel(order.paymentMethod)}
                         </span>
                         <span className="inline-flex items-center gap-1 font-bold text-white/80">
