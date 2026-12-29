@@ -19,6 +19,9 @@ const CafeStaffDashboard = lazy(() =>
 const CounterDashboard = lazy(() =>
   import('./pages/CounterDashboard').then((m) => ({ default: m.CounterDashboard }))
 );
+const WelcomePage = lazy(() =>
+  import('./pages/WelcomePage').then((m) => ({ default: m.WelcomePage }))
+);
 
 const SPLASH_TOTAL_MS = 1300;
 const SPLASH_FADE_MS = 280;
@@ -80,7 +83,8 @@ function BootSplashController() {
   const { loading } = useAuth();
 
   useEffect(() => {
-    if (loading) return;
+    const isPublicWelcome = window.location.pathname === '/welcome';
+    if (!isPublicWelcome && loading) return;
 
     const el = document.getElementById('carz-boot-splash');
     if (!el) return;
@@ -116,6 +120,14 @@ export function App() {
       <PWAInstallBanner />
       <BrowserRouter>
         <Routes>
+          <Route
+            path="/welcome"
+            element={
+              <Suspense fallback={<RouteFallback />}>
+                <WelcomePage />
+              </Suspense>
+            }
+          />
           <Route path="/" element={<RoleAwareHomeRoute />} />
           <Route path="/auth" element={<PublicAuthRoute />} />
           <Route path="/counter" element={<Navigate to="/" replace />} />

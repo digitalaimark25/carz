@@ -57,12 +57,15 @@ export async function toggleWashServiceActive(
   });
 }
 
-export function useServices() {
-  const [services, setServices] = useState<WashService[]>([]);
-  const [loading, setLoading] = useState(true);
+export function useServices(options?: { readOnly?: boolean }) {
+  const readOnly = Boolean(options?.readOnly);
+  const [services, setServices] = useState<WashService[]>(readOnly ? DEFAULT_SERVICES : []);
+  const [loading, setLoading] = useState(!readOnly);
 
   useEffect(() => {
-    void ensureServicesSeeded();
+    if (!readOnly) {
+      void ensureServicesSeeded();
+    }
 
     const servicesQuery = query(collection(db, 'services'), orderBy('sort_order', 'asc'));
 
@@ -70,7 +73,9 @@ export function useServices() {
       servicesQuery,
       (snapshot) => {
         if (snapshot.empty) {
-          void ensureServicesSeeded();
+          if (!readOnly) {
+            void ensureServicesSeeded();
+          }
           setServices(DEFAULT_SERVICES);
         } else {
           const items: WashService[] = snapshot.docs.map((d) => {
@@ -98,7 +103,7 @@ export function useServices() {
     );
 
     return () => unsubscribe();
-  }, []);
+  }, [readOnly]);
 
   const mainServices = useMemo(
     () => services.filter((s) => s.category === 'main'),
