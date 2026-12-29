@@ -3,7 +3,10 @@ import { createRoot } from 'react-dom/client';
 import './index.css';
 import App from './App.tsx';
 
-if ('serviceWorker' in navigator && import.meta.env.PROD) {
+const isPublicWelcomeRoute =
+  typeof window !== 'undefined' && /^\/welcome(\/|$)/i.test(window.location.pathname);
+
+if (!isPublicWelcomeRoute && 'serviceWorker' in navigator && import.meta.env.PROD) {
   window.addEventListener('load', () => {
     navigator.serviceWorker.register('/sw.js').catch((err) => {
       console.warn('[Carz] Service worker registration skipped:', err);

@@ -236,6 +236,12 @@
     </div>
     <script>
       window.__CARZ_SPLASH_START__ = performance.now();
+      try {
+        if (/^\/welcome(\/|$)/i.test(window.location.pathname)) {
+          var splashEl = document.getElementById('carz-boot-splash');
+          if (splashEl && splashEl.parentNode) splashEl.parentNode.removeChild(splashEl);
+        }
+      } catch (e) {}
     </script>
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>

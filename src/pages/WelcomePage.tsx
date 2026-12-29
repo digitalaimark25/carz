@@ -155,8 +155,14 @@ export function WelcomePage() {
   }, []);
 
   const isOpenNow = useMemo(() => {
-    const { hour } = getCairoNowParts(new Date(nowMs));
-    return hour >= WELCOME_CONFIG.openHour && hour < WELCOME_CONFIG.closeHour;
+    try {
+      const { hour } = getCairoNowParts(new Date(nowMs));
+      return hour >= WELCOME_CONFIG.openHour && hour < WELCOME_CONFIG.closeHour;
+    } catch {
+      // Safe fallback for older mobile browsers / in-app webviews (Egypt standard UTC+2)
+      const fallbackHour = (new Date(nowMs).getUTCHours() + 2) % 24;
+      return fallbackHour >= WELCOME_CONFIG.openHour && fallbackHour < WELCOME_CONFIG.closeHour;
+    }
   }, [nowMs]);
 
   const packages = useMemo(

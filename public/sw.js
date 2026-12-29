@@ -1,4 +1,4 @@
-const CACHE_NAME = 'carz-pwa-v53';
+const CACHE_NAME = 'carz-pwa-v54';
 const STATIC_ASSETS = ['/', '/logo.png', '/icon-192.png', '/icon-512.png', '/manifest.json'];
 
 self.addEventListener('install', (event) => {
@@ -23,6 +23,12 @@ self.addEventListener('fetch', (event) => {
 
   const url = new URL(request.url);
   if (url.origin !== self.location.origin) return;
+
+  // Always fetch /welcome fresh from network so mobile browsers never get stuck on a stale shell
+  if (url.pathname.toLowerCase().startsWith('/welcome')) {
+    event.respondWith(fetch(request, { cache: 'no-store' }).catch(() => fetch(request)));
+    return;
+  }
 
   if (request.mode === 'navigate') {
     event.respondWith(

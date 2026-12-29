@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect } from 'react';
-import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
+import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { PWAInstallBanner } from './components/PWAInstallBanner';
 import { AuthProvider } from './context/AuthContext';
 import { useAuth } from './context/useAuth';
@@ -30,6 +30,10 @@ declare global {
   interface Window {
     __CARZ_SPLASH_START__?: number;
   }
+}
+
+function isWelcomePath(pathname: string): boolean {
+  return /^\/welcome(\/|$)/i.test(pathname);
 }
 
 function RouteFallback() {
@@ -83,8 +87,7 @@ function BootSplashController() {
   const { loading } = useAuth();
 
   useEffect(() => {
-    const isPublicWelcome = window.location.pathname === '/welcome';
-    if (!isPublicWelcome && loading) return;
+    if (loading) return;
 
     const el = document.getElementById('carz-boot-splash');
     if (!el) return;
@@ -113,28 +116,46 @@ function BootSplashController() {
   return null;
 }
 
-export function App() {
+function StandaloneWelcomeShell() {
+  useEffect(() => {
+    const el = document.getElementById('carz-boot-splash');
+    if (el) el.remove();
+  }, []);
+
+  return (
+    <Suspense fallback={<RouteFallback />}>
+      <WelcomePage />
+    </Suspense>
+  );
+}
+
+function AppShell() {
+  const { pathname } = useLocation();
+
+  // Render /welcome immediately as a standalone public page with zero Auth/Splash/PWA wrapper
+  if (isWelcomePath(pathname)) {
+    return <StandaloneWelcomeShell />;
+  }
+
   return (
     <AuthProvider>
       <BootSplashController />
       <PWAInstallBanner />
-      <BrowserRouter>
-        <Routes>
-          <Route
-            path="/welcome"
-            element={
-              <Suspense fallback={<RouteFallback />}>
-                <WelcomePage />
-              </Suspense>
-            }
-          />
-          <Route path="/" element={<RoleAwareHomeRoute />} />
-          <Route path="/auth" element={<PublicAuthRoute />} />
-          <Route path="/counter" element={<Navigate to="/" replace />} />
-          <Route path="*" element={<Navigate to="/" replace />} />
-        </Routes>
-      </BrowserRouter>
+      <Routes>
+        <Route path="/" element={<RoleAwareHomeRoute />} />
+        <Route path="/auth" element={<PublicAuthRoute />} />
+        <Route path="/counter" element={<Navigate to="/" replace />} />
+        <Route path="*" element={<Navigate to="/" replace />} />
+      </Routes>
     </AuthProvider>
+  );
+}
+
+export function App() {
+  return (
+    <BrowserRouter>
+      <AppShell />
+    </BrowserRouter>
   );
 }
 

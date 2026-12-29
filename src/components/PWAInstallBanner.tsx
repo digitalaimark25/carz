@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { createPortal } from 'react-dom';
+import { useLocation } from 'react-router-dom';
 import { ChevronDown, Download, X } from 'lucide-react';
 import { BilingualLabel } from './BilingualLabel';
 import { usePWAInstall } from '../hooks/usePWAInstall';
@@ -45,6 +46,7 @@ function IOSAddToHomeSvg({ className = 'w-5 h-5' }: { className?: string }) {
 }
 
 export function PWAInstallBanner() {
+  const { pathname } = useLocation();
   const {
     isStandalone,
     shouldShowBanner,
@@ -55,7 +57,10 @@ export function PWAInstallBanner() {
   } = usePWAInstall();
   const [iosGuideOpen, setIosGuideOpen] = useState(false);
 
-  if (isStandalone || !shouldShowBanner) return null;
+  const normalizedPath = (pathname || window.location.pathname || '').toLowerCase();
+  if (normalizedPath.startsWith('/welcome') || isStandalone || !shouldShowBanner) {
+    return null;
+  }
 
   const handleInstallClick = async () => {
     // Android / Chrome / Edge: direct 1-tap native OS install dialog only
